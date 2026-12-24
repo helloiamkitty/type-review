@@ -15,6 +15,7 @@ interface SharePayload {
   raw: number;
   dur: number;
   m: "adaptive" | "benchmark";
+  lang?: "en" | "zh";
   title?: string | null;
   author?: string | null;
 }
@@ -77,16 +78,20 @@ export function ShareView(props: ShareViewProps): JSX.Element {
             <p class="share-card__brand">type.review</p>
             <div class="share-card__hero">
               <span class="share-card__wpm">{data().wpm}</span>
-              <span class="share-card__wpm-unit">wpm</span>
+              <span class="share-card__wpm-unit">{data().lang === "zh" ? "字/分" : "wpm"}</span>
             </div>
             <div class="share-card__meta">
-              <span>{data().acc}% accuracy</span>
+              <span>
+                {data().acc}% {data().lang === "zh" ? "准确率" : "accuracy"}
+              </span>
               <span class="profile-id__sep">·</span>
-              <span>{data().raw} raw</span>
+              <span>
+                {data().raw} {data().lang === "zh" ? "原始" : "raw"}
+              </span>
               <span class="profile-id__sep">·</span>
               <span>{data().dur}s</span>
               <span class="profile-id__sep">·</span>
-              <span>{data().m}</span>
+              <span>{data().lang === "zh" ? "中文跟打" : data().m}</span>
             </div>
             <Show when={data().title || data().author}>
               <p class="share-card__attribution">

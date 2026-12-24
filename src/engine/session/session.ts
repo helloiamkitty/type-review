@@ -1,12 +1,24 @@
 import type { Histogram, LessonPlan } from "../adaptive";
 import { buildBigramStatsMap, histogramFromSteps, planLesson, Target } from "../adaptive";
 import type { Filter, Passage } from "../corpus";
-import { generatePlainWords, generatePseudoWords, makePassage } from "../corpus";
-import { computeLiveMetrics, computeRunMetrics } from "../metrics";
+import { generatePlainWords, generatePseudoWords, generateZhWords, makePassage } from "../corpus";
+import {
+  CHARS_PER_WORD,
+  CHARS_PER_WORD_ZH,
+  computeLiveMetrics,
+  computeRunMetrics,
+} from "../metrics";
 import type { Feedback } from "../typing";
 import { TextInput } from "../typing";
 import { buildAlphabet } from "./alphabet";
+import {
+  DEFAULT_LANGUAGE,
+  DEFAULT_ZH_INCLUDE_PUNCTUATION,
+  DEFAULT_ZH_LENIENT_PUNCTUATION,
+  DEFAULT_ZH_WORD_COUNT,
+} from "./profile";
 import type {
+  Language,
   Mode,
   PassageLength,
   Profile,
@@ -30,6 +42,8 @@ export const MAX_HISTORY = 500;
  * factor below absorbs any short bursts.
  */
 const TIME_MODE_MAX_WPM = 250;
+/** Upper-bound Chinese CPM (字/分) for time-mode text sizing. */
+const TIME_MODE_MAX_ZH_CPM = 300;
 /** Safety factor on the time-mode word count — covers variance and bursts. */
 const TIME_MODE_BUFFER = 2;
 /** Hard cap so a 5-minute test doesn't generate a megabyte of text. */
@@ -40,8 +54,9 @@ const TIME_MODE_MAX_WORDS = 10_000;
  * seconds. Sized so even a {@link TIME_MODE_MAX_WPM}-WPM typist runs
  * out of clock before they run out of text.
  */
-function timeModeWordBudget(durationSec: number): number {
-  const needed = Math.ceil((durationSec * TIME_MODE_MAX_WPM) / 60);
+function timeModeWordBudget(durationSec: number, language: Language): number {
+  const maxRate = language === "zh" ? TIME_MODE_MAX_ZH_CPM : TIME_MODE_MAX_WPM;
+  const needed = Math.ceil((durationSec * maxRate) / 60);
   return Math.min(TIME_MODE_MAX_WORDS, needed * TIME_MODE_BUFFER);
 }
 
@@ -53,6 +68,12 @@ function timeModeWordBudget(durationSec: number): number {
  */
 function stripSurrogates(s: string): string {
   return s.replace(/[\uD800-\uDFFF]/g, "");
+}
+
+/** Returns true if the text contains a meaningful share of CJK ideographs. */
+function looksChinese(text: string): boolean {
+  const cjk = text.match(/[\u4E00-\u9FFF]/g);
+  return cjk !== null && cjk.length >= 2;
 }
 
 /**
@@ -78,6 +99,7 @@ export class Session {
       includePunctuation: boolean;
       passageLength: PassageLength;
       testMode: TestMode;
+      language?: Language;
     },
   ) => Passage;
   private readonly onResult: ((result: RunResult, profile: Profile) => void) | undefined;
@@ -94,6 +116,8 @@ export class Session {
    * next run beginning.
    */
   private activeMode: Mode = "adaptive";
+  /** Language of the active run, captured at `start()`. */
+  private activeLang: Language = DEFAULT_LANGUAGE;
   /**
    * Latched on the keystroke that ends the run, cleared by `start()`.
    * Without this, time-mode completion would re-fire on every later
@@ -115,12 +139,18 @@ export class Session {
     this.benchmarkSource =
       deps.benchmarkSource ??
       ((wordCount, opts) =>
-        generatePlainWords({
-          wordCount,
-          rng,
-          includeNumbers: opts.includeNumbers,
-          includePunctuation: opts.includePunctuation,
-        }));
+        opts.language === "zh"
+          ? generateZhWords({
+              charCount: wordCount,
+              rng,
+              includePunctuation: opts.includePunctuation,
+            })
+          : generatePlainWords({
+              wordCount,
+              rng,
+              includeNumbers: opts.includeNumbers,
+              includePunctuation: opts.includePunctuation,
+            }));
     this.onResult = deps.onResult;
     this.start();
   }
@@ -141,9 +171,36 @@ export class Session {
       includeNumbers,
       includePunctuation,
       passageLength,
+      language = DEFAULT_LANGUAGE,
+      zhWordCount = DEFAULT_ZH_WORD_COUNT,
+      zhIncludePunctuation = DEFAULT_ZH_INCLUDE_PUNCTUATION,
+      zhLenientPunctuation = DEFAULT_ZH_LENIENT_PUNCTUATION,
     } = this._profile.settings;
     this.lastResult = null;
     this.runCompleted = false;
+    this.activeLang = language;
+
+    if (language === "zh") {
+      // Chinese typing runs in benchmark style (char-count or timed).
+      this.activeMode = "benchmark";
+      this.plan = null;
+      const targetChars =
+        testMode === "time" ? timeModeWordBudget(testDurationSec, "zh") : zhWordCount;
+      this.passage = this.benchmarkSource(targetChars, {
+        includeNumbers: false,
+        includePunctuation: zhIncludePunctuation,
+        passageLength,
+        testMode,
+        language: "zh",
+      });
+      this.textInput = new TextInput(this.passage.text, {
+        stopOnError,
+        noBackspace,
+        lenientPunctuation: zhLenientPunctuation,
+      });
+      return;
+    }
+
     this.activeMode = mode;
 
     if (mode === "adaptive") {
@@ -157,17 +214,19 @@ export class Session {
       this.plan = null;
       this.passage =
         testMode === "time"
-          ? this.benchmarkSource(timeModeWordBudget(testDurationSec), {
+          ? this.benchmarkSource(timeModeWordBudget(testDurationSec, "en"), {
               includeNumbers,
               includePunctuation,
               passageLength,
               testMode,
+              language: "en",
             })
           : this.benchmarkSource(wordCount, {
               includeNumbers,
               includePunctuation,
               passageLength,
               testMode,
+              language: "en",
             });
     }
 
@@ -196,7 +255,9 @@ export class Session {
     if (cleaned.length === 0) return;
     this.lastResult = null;
     this.runCompleted = false;
-    this.activeMode = this._profile.settings.mode;
+    const isZh = this._profile.settings.language === "zh" || looksChinese(cleaned);
+    this.activeLang = isZh ? "zh" : "en";
+    this.activeMode = isZh ? "benchmark" : this._profile.settings.mode;
     this.plan = null;
     // Synthetic passage id — `custom:` prefix means the source
     // classifier (channelOf) buckets it as "unknown" which is fine
@@ -205,6 +266,8 @@ export class Session {
     this.textInput = new TextInput(cleaned, {
       stopOnError: this._profile.settings.stopOnError,
       noBackspace: this._profile.settings.noBackspace,
+      lenientPunctuation:
+        isZh && (this._profile.settings.zhLenientPunctuation ?? DEFAULT_ZH_LENIENT_PUNCTUATION),
     });
   }
 
@@ -218,6 +281,25 @@ export class Session {
       return "completed";
     }
     let feedback = textInput.appendChar(char, timeStamp);
+    feedback = this.finalizeIfComplete(feedback, textInput);
+    return feedback;
+  }
+
+  /**
+   * Feeds a multi-character IME commit (e.g. a Chinese phrase from
+   * `compositionend`). Records a RunResult on the transition to completion.
+   */
+  inputText(text: string, timeStamp: number): Feedback {
+    const textInput = this.requireRun();
+    if (this.runCompleted) {
+      return "completed";
+    }
+    let feedback = textInput.appendText(text, timeStamp);
+    feedback = this.finalizeIfComplete(feedback, textInput);
+    return feedback;
+  }
+
+  private finalizeIfComplete(feedback: Feedback, textInput: TextInput): Feedback {
     // Time-mode benchmark completion: once active typing time crosses
     // the configured duration, treat the run as completed regardless of
     // whether the (intentionally over-long) passage was exhausted.
@@ -261,13 +343,16 @@ export class Session {
       testMode === "time" && this.activeMode === "benchmark"
         ? Math.max(0, testDurationSec - elapsedMs / 1000)
         : null;
+    const charsPerWord = this.activeLang === "zh" ? CHARS_PER_WORD_ZH : CHARS_PER_WORD;
     return {
       mode: this.activeMode,
+      lang: this.activeLang,
       typing,
       liveMetrics: computeLiveMetrics({
         steps: textInput.steps,
         statuses: typing.statuses,
         durationMs: elapsedMs,
+        charsPerWord,
       }),
       elapsedMs,
       remainingSec,
@@ -284,7 +369,10 @@ export class Session {
   }
 
   private buildPlan(): LessonPlan {
-    const histograms: Histogram[] = this._profile.results.map((result) => result.histogram);
+    // Only replay English runs into the Latin adaptive bigram model.
+    const histograms: Histogram[] = this._profile.results
+      .filter((result) => result.lang !== "zh")
+      .map((result) => result.histogram);
     const bigramStats = buildBigramStatsMap(histograms);
     const target = new Target(this._profile.settings.targetWpm);
     const alphabet = buildAlphabet(this._profile.settings);
@@ -300,9 +388,11 @@ export class Session {
     const results = this._profile.results;
     // Monotonic index — survives history trimming so result identifiers never reused.
     const lastIndex = results[results.length - 1]?.index ?? -1;
+    const charsPerWord = this.activeLang === "zh" ? CHARS_PER_WORD_ZH : CHARS_PER_WORD;
     const result: RunResult = {
       index: lastIndex + 1,
       mode: this.activeMode,
+      ...(this.activeLang === "zh" ? { lang: "zh" as const } : {}),
       timestamp: this.now(),
       passageId: this.passage.id,
       text: this.passage.text,
@@ -310,6 +400,7 @@ export class Session {
         steps: textInput.steps,
         statuses: snapshot.statuses,
         durationMs: textInput.elapsedMs,
+        charsPerWord,
       }),
       histogram: histogramFromSteps(textInput.steps),
     };

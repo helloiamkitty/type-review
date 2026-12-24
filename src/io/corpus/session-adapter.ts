@@ -5,8 +5,14 @@ import type {
   Filter,
   Passage,
 } from "../../engine/corpus";
-import { generatePlainWords, generatePseudoWords, makePassage } from "../../engine/corpus";
-import type { PassageLength, TestMode } from "../../engine/session";
+import {
+  generatePlainWords,
+  generatePseudoWords,
+  generateZhWords,
+  makePassage,
+} from "../../engine/corpus";
+import type { Language, PassageLength, TestMode } from "../../engine/session";
+import { stripChinesePunctuation } from "./sanitize";
 
 /**
  * Map a passage-length bucket to a target `wantedChars` value for the
@@ -14,7 +20,23 @@ import type { PassageLength, TestMode } from "../../engine/session";
  * heuristic so existing behaviour is preserved when the user hasn't
  * opted into a fixed length.
  */
-function lengthHint(wordCount: number, passageLength: PassageLength): number {
+function lengthHint(
+  wordCount: number,
+  passageLength: PassageLength,
+  lang: Language = "en",
+): number {
+  if (lang === "zh") {
+    switch (passageLength) {
+      case "short":
+        return 45;
+      case "medium":
+        return 100;
+      case "long":
+        return 180;
+      case "any":
+        return wordCount;
+    }
+  }
   switch (passageLength) {
     case "short":
       return 150;
@@ -42,6 +64,7 @@ export interface CorpusSessionAdapter {
       includePunctuation: boolean;
       passageLength: PassageLength;
       testMode: TestMode;
+      language?: Language;
     },
   ) => Passage;
 }
@@ -53,6 +76,8 @@ export interface CorpusSessionAdapterOptions {
    * UI track the current entry reactively (a Solid signal in App).
    */
   onEntryPicked?: (entry: CorpusEntry | null) => void;
+  /** Optional Chinese composite corpus used when `opts.language === "zh"`. */
+  zhCorpus?: CorpusSource;
 }
 
 /**
@@ -78,20 +103,17 @@ export function createCorpusSessionAdapter(
     filter: ReadonlySet<string> | undefined,
     wordCount: number,
     passageLength: PassageLength,
+    lang: Language = "en",
   ): CorpusSourceContext => ({
     ...(filter ? { filter } : {}),
-    // ~5.5 chars/word (5 letters + 1 space, English avg). The optional
-    // passageLength bucket overrides — short ≈ a tweet, medium ≈ a
-    // paragraph, long ≈ several. "any" keeps the historical
-    // word-count-driven length.
-    wantedChars: lengthHint(wordCount, passageLength),
+    wantedChars: lengthHint(wordCount, passageLength, lang),
     rng,
   });
 
   return {
     adaptiveSource(filter, wordCount, opts): Passage {
       const allowedSet = new Set(filter.allowed);
-      const entry = corpus.pick(ctxFor(allowedSet, wordCount, opts.passageLength));
+      const entry = corpus.pick(ctxFor(allowedSet, wordCount, opts.passageLength, "en"));
       if (entry !== null) {
         setLast(entry);
         return makePassage(entry.id, entry.text);
@@ -100,6 +122,32 @@ export function createCorpusSessionAdapter(
       return generatePseudoWords(filter, { wordCount, rng });
     },
     benchmarkSource(wordCount, opts): Passage {
+      if (opts.language === "zh") {
+        // Time mode needs a long continuous stream so fast typists never run out.
+        if (opts.testMode !== "time" && options.zhCorpus) {
+          const entry = options.zhCorpus.pick(
+            ctxFor(undefined, wordCount, opts.passageLength, "zh"),
+          );
+          if (entry !== null) {
+            const text = opts.includePunctuation ? entry.text : stripChinesePunctuation(entry.text);
+            if (text.length > 0) {
+              setLast(entry);
+              return makePassage(entry.id, text);
+            }
+          }
+        }
+        setLast(null);
+        const charCount =
+          opts.testMode === "time" || opts.passageLength === "any"
+            ? wordCount
+            : lengthHint(wordCount, opts.passageLength, "zh");
+        return generateZhWords({
+          charCount,
+          rng,
+          includePunctuation: opts.includePunctuation,
+        });
+      }
+
       // Skip the corpus pick entirely when:
       //   - numbers/punctuation are on (quotes can't be assumed to
       //     contain the requested symbol density), OR
@@ -110,7 +158,7 @@ export function createCorpusSessionAdapter(
       const useGenerator =
         opts.includeNumbers || opts.includePunctuation || opts.testMode === "time";
       if (!useGenerator) {
-        const entry = corpus.pick(ctxFor(undefined, wordCount, opts.passageLength));
+        const entry = corpus.pick(ctxFor(undefined, wordCount, opts.passageLength, "en"));
         if (entry !== null) {
           setLast(entry);
           return makePassage(entry.id, entry.text);
@@ -124,7 +172,7 @@ export function createCorpusSessionAdapter(
       const generatorWords =
         opts.testMode === "time" || opts.passageLength === "any"
           ? wordCount
-          : Math.max(1, Math.round(lengthHint(wordCount, opts.passageLength) / 5.5));
+          : Math.max(1, Math.round(lengthHint(wordCount, opts.passageLength, "en") / 5.5));
       return generatePlainWords({
         wordCount: generatorWords,
         rng,

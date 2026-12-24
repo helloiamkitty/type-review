@@ -1,10 +1,12 @@
 import type { JSX } from "solid-js";
 import { createSignal, For, Show } from "solid-js";
+import type { Language } from "../engine/session";
 import type { UserPassage } from "../io";
-import { cleaningNote, parseFile, sanitize } from "../io";
+import { cleaningNote, containsChinese, parseFile, sanitize } from "../io";
 import { logFailure } from "./log";
 
 export interface LibraryProps {
+  lang?: Language;
   passages: readonly UserPassage[];
   onAdd: (input: { id: string; title: string; text: string }) => Promise<void>;
   onRemove: (id: string) => Promise<void>;
@@ -47,12 +49,15 @@ export function Library(props: LibraryProps): JSX.Element {
 
   let fileInput: HTMLInputElement | undefined;
 
+  const isZh = () => props.lang === "zh";
+
   const submit = async (): Promise<void> => {
     setError(null);
     setInfo(null);
-    const cleaned = sanitize(text());
+    const raw = text();
+    const cleaned = sanitize(raw, { allowCjk: containsChinese(raw) });
     if (cleaned.text.length === 0) {
-      setError("paste or upload some text first.");
+      setError(isZh() ? "请先粘贴或上传文章内容。" : "paste or upload some text first.");
       return;
     }
     setBusy(true);
@@ -62,10 +67,18 @@ export function Library(props: LibraryProps): JSX.Element {
       setText("");
       setFileName(null);
       const note = cleaningNote(cleaned);
-      setInfo(note ? `added — ${note}` : "added");
+      setInfo(
+        isZh()
+          ? note
+            ? `已添加 — ${note}`
+            : "已添加到语料库"
+          : note
+            ? `added — ${note}`
+            : "added",
+      );
     } catch (err: unknown) {
       logFailure("user-corpus", err);
-      setError(err instanceof Error ? err.message : "couldn't save passage");
+      setError(err instanceof Error ? err.message : isZh() ? "保存失败" : "couldn't save passage");
     } finally {
       setBusy(false);
     }
@@ -81,9 +94,9 @@ export function Library(props: LibraryProps): JSX.Element {
     setFileName(file.name);
     try {
       const raw = await parseFile(file);
-      const cleaned = sanitize(raw);
+      const cleaned = sanitize(raw, { allowCjk: containsChinese(raw) });
       if (cleaned.text.length === 0) {
-        setError("no readable text found in that file.");
+        setError(isZh() ? "文件中未找到可读文本。" : "no readable text found in that file.");
         setFileName(null);
         return;
       }
@@ -94,10 +107,20 @@ export function Library(props: LibraryProps): JSX.Element {
         setTitle(file.name.replace(/\.[^.]+$/, ""));
       }
       const note = cleaningNote(cleaned);
-      setInfo(note ? `loaded — ${note}. review and save.` : "loaded — review and save.");
+      setInfo(
+        isZh()
+          ? note
+            ? `已载入 — ${note}，确认后点击保存。`
+            : "已载入 — 确认后点击保存。"
+          : note
+            ? `loaded — ${note}. review and save.`
+            : "loaded — review and save.",
+      );
     } catch (err: unknown) {
       logFailure("user-corpus", err);
-      setError(err instanceof Error ? err.message : "couldn't read that file.");
+      setError(
+        err instanceof Error ? err.message : isZh() ? "读取文件失败。" : "couldn't read that file.",
+      );
       setFileName(null);
     } finally {
       setBusy(false);
@@ -119,21 +142,30 @@ export function Library(props: LibraryProps): JSX.Element {
   return (
     <main class="stage library">
       <header class="library__head">
-        <h1 class="settings__title">Your library.</h1>
+        <h1 class="settings__title">{isZh() ? "我的语料库" : "Your library."}</h1>
         <p class="field__hint">
-          paste prose or upload a <code>.txt</code> / <code>.md</code>. everything stays local in
-          your browser.
+          {isZh() ? (
+            <>
+              粘贴中文/英文文章，或上传 <code>.txt</code> / <code>.md</code>{" "}
+              文件。所有内容仅保存在本地浏览器中。
+            </>
+          ) : (
+            <>
+              paste prose or upload a <code>.txt</code> / <code>.md</code>. everything stays local
+              in your browser.
+            </>
+          )}
         </p>
       </header>
 
       <section class="library__add" aria-labelledby="sec-add">
         <h3 id="sec-add" class="label" style={{ "margin-bottom": "var(--space-3)" }}>
-          add a passage
+          {isZh() ? "添加文章" : "add a passage"}
         </h3>
 
         <div class="field">
           <label class="field__label" for="lib-title">
-            title (optional)
+            {isZh() ? "标题（可选）" : "title (optional)"}
           </label>
           <input
             id="lib-title"
@@ -141,35 +173,37 @@ export function Library(props: LibraryProps): JSX.Element {
             type="text"
             value={title()}
             onInput={(e) => setTitle(e.currentTarget.value)}
-            placeholder="e.g. Hemingway — Hills Like White Elephants"
+            placeholder={
+              isZh() ? "例如：朱自清 — 荷塘月色" : "e.g. Hemingway — Hills Like White Elephants"
+            }
             disabled={busy()}
           />
         </div>
 
         <div class="field">
           <label class="field__label" for="lib-text">
-            text
+            {isZh() ? "正文" : "text"}
           </label>
           <textarea
             id="lib-text"
             class="field__input library__textarea"
             value={text()}
             onInput={(e) => setText(e.currentTarget.value)}
-            placeholder="paste text here…"
+            placeholder={isZh() ? "在此粘贴中文或英文段落…" : "paste text here…"}
             rows={8}
             disabled={busy()}
           />
         </div>
 
         <div class="field">
-          <span class="field__label">or upload a file</span>
+          <span class="field__label">{isZh() ? "或上传文件" : "or upload a file"}</span>
           <div class="library__file">
             <label
               class="btn library__file-btn"
               classList={{ "library__file-btn--disabled": busy() }}
               for="lib-file"
             >
-              choose file
+              {isZh() ? "选择文件" : "choose file"}
             </label>
             <input
               id="lib-file"
@@ -180,10 +214,20 @@ export function Library(props: LibraryProps): JSX.Element {
               onChange={(e) => void onFile(e)}
               disabled={busy()}
             />
-            <span class="library__file-name">{fileName() ?? "no file chosen"}</span>
+            <span class="library__file-name">
+              {fileName() ?? (isZh() ? "未选择文件" : "no file chosen")}
+            </span>
           </div>
           <p class="field__hint">
-            <code>.txt</code> reads as-is. <code>.md</code> is stripped to its prose.
+            {isZh() ? (
+              <>
+                <code>.txt</code> 原样读取，<code>.md</code> 自动去除标记保留正文。
+              </>
+            ) : (
+              <>
+                <code>.txt</code> reads as-is. <code>.md</code> is stripped to its prose.
+              </>
+            )}
           </p>
         </div>
 
@@ -197,22 +241,28 @@ export function Library(props: LibraryProps): JSX.Element {
             disabled={busy() || text().length === 0}
             onClick={() => void submit()}
           >
-            save passage
+            {isZh() ? "保存文章" : "save passage"}
           </button>
           <button type="button" class="btn" onClick={() => props.onBack()}>
-            back
+            {isZh() ? "返回" : "back"}
           </button>
         </div>
       </section>
 
       <section class="library__list" aria-labelledby="sec-list">
         <h3 id="sec-list" class="label" style={{ "margin-bottom": "var(--space-3)" }}>
-          your passages ({props.passages.length})
+          {isZh()
+            ? `已保存的文章 (${props.passages.length})`
+            : `your passages (${props.passages.length})`}
         </h3>
         <Show
           when={props.passages.length > 0}
           fallback={
-            <p class="empty-note">nothing yet — paste or upload your first passage above.</p>
+            <p class="empty-note">
+              {isZh()
+                ? "暂无文章 — 在上方粘贴或上传你的第一篇练习语料。"
+                : "nothing yet — paste or upload your first passage above."}
+            </p>
           }
         >
           <ul class="library__items">
@@ -222,7 +272,9 @@ export function Library(props: LibraryProps): JSX.Element {
                   <div class="library__item-body">
                     <div class="library__item-title">{p.title}</div>
                     <div class="library__item-meta">
-                      {p.text.length.toLocaleString()} chars · added {formatTimestamp(p.createdAt)}
+                      {isZh()
+                        ? `${p.text.length.toLocaleString()} 字 · 添加于 ${formatTimestamp(p.createdAt)}`
+                        : `${p.text.length.toLocaleString()} chars · added ${formatTimestamp(p.createdAt)}`}
                     </div>
                     <div class="library__item-preview">{p.text.slice(0, 200)}…</div>
                   </div>
@@ -232,7 +284,7 @@ export function Library(props: LibraryProps): JSX.Element {
                     onClick={() => void remove(p.id)}
                     aria-label={`delete ${p.title}`}
                   >
-                    delete
+                    {isZh() ? "删除" : "delete"}
                   </button>
                 </li>
               )}

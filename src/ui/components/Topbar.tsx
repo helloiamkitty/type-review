@@ -1,6 +1,7 @@
 import type { JSX } from "solid-js";
 import { Show } from "solid-js";
 import type { SessionSnapshot } from "../../engine/session";
+import { uiStrings } from "../i18n";
 
 export interface TopbarProps {
   snap: SessionSnapshot;
@@ -11,6 +12,14 @@ export interface TopbarProps {
 
 /** Application top bar: brand button + (in practice view) live WPM / accuracy / mode. */
 export function Topbar(props: TopbarProps): JSX.Element {
+  const s = () => uiStrings(props.snap.lang);
+  const modeLabel = () =>
+    props.snap.lang === "zh"
+      ? s().modeBenchmark
+      : props.snap.mode === "adaptive"
+        ? s().modeAdaptive
+        : s().modeBenchmark;
+
   return (
     <header class="topbar">
       <button
@@ -25,9 +34,11 @@ export function Topbar(props: TopbarProps): JSX.Element {
       </button>
       <Show when={props.showLive}>
         <div class="live">
-          <span class="live__stat">{props.snap.liveMetrics.netWpm} wpm</span>
+          <span class="live__stat">
+            {props.snap.liveMetrics.netWpm} {s().speedUnit}
+          </span>
           <span class="live__stat">{props.snap.liveMetrics.accuracy}%</span>
-          <span class="live__mode">{props.snap.mode}</span>
+          <span class="live__mode">{modeLabel()}</span>
         </div>
       </Show>
     </header>

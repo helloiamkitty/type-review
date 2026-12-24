@@ -8,7 +8,16 @@
  * for each kind live in `io/corpus/`.
  */
 
-export type SourceKind = "drills" | "difficult" | "quote" | "code" | "user";
+export type SourceKind =
+  | "drills"
+  | "difficult"
+  | "quote"
+  | "code"
+  | "user"
+  | "zh-quote"
+  | "zh-prose"
+  | "zh-poetry"
+  | "zh-words";
 
 export interface CorpusAttribution {
   author?: string;

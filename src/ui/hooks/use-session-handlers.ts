@@ -16,6 +16,8 @@ export interface SessionHandlersDeps {
 export interface SessionHandlers {
   /** A printable character was typed. */
   onChar: (char: string, timeStamp: number) => void;
+  /** A multi-character IME commit (e.g. Chinese phrase) was submitted. */
+  onText: (text: string, timeStamp: number) => void;
   /** Backspace was pressed. */
   onBackspace: () => void;
   /** Tab was pressed: start a fresh run. */
@@ -23,10 +25,11 @@ export interface SessionHandlers {
 }
 
 /**
- * The three keystroke handlers App.tsx wires to both the window-level input
- * handler and the mobile soft-keyboard `beforeinput` path. Each guards
- * engine calls with a uniform try/catch that flips the `runCrashed` banner
- * — a single typing-engine throw should pause the run, not the whole app.
+ * The keystroke handlers App.tsx wires to the window-level input handler,
+ * mobile soft-keyboard `beforeinput`, and Chinese IME composition path.
+ * Each guards engine calls with a uniform try/catch that flips the
+ * `runCrashed` banner — a single typing-engine throw should pause the run,
+ * not the whole app.
  */
 export function createSessionHandlers(deps: SessionHandlersDeps): SessionHandlers {
   const RESULTS: RouteName = "results";
@@ -45,6 +48,16 @@ export function createSessionHandlers(deps: SessionHandlersDeps): SessionHandler
     onChar: (char, timeStamp) =>
       guarded(() => {
         const feedback = deps.getSession().input(char, timeStamp);
+        if (feedback === "completed") {
+          deps.view.syncNow();
+          deps.router.navigate(RESULTS);
+        } else {
+          deps.view.sync();
+        }
+      }),
+    onText: (text, timeStamp) =>
+      guarded(() => {
+        const feedback = deps.getSession().inputText(text, timeStamp);
         if (feedback === "completed") {
           deps.view.syncNow();
           deps.router.navigate(RESULTS);

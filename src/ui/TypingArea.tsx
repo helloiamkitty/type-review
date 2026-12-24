@@ -1,6 +1,10 @@
+import { pinyin } from "pinyin-pro";
 import type { JSX } from "solid-js";
-import { createMemo, Index } from "solid-js";
+import { createEffect, createMemo, Index, Show } from "solid-js";
+import type { Language } from "../engine/session";
 import type { TypingSnapshot } from "../engine/typing";
+
+const CJK_CHAR = /^[\u3400-\u9fff]$/;
 
 export interface TypingAreaProps {
   typing: TypingSnapshot;
@@ -12,6 +16,14 @@ export interface TypingAreaProps {
    * so toggling is just a class flip — no re-render of the char grid.
    */
   showWhitespace: boolean;
+  /** Active practice language (`"en"` or `"zh"`). Defaults to `"en"`. */
+  lang?: Language;
+  /** Render tone-marked pinyin above Chinese characters. */
+  showPinyin?: boolean;
+  /** Live IME composing text (e.g. raw Pinyin letters before committing). */
+  composingText?: string;
+  /** Notifies the host whenever the current-character DOM node moves (for IME anchoring). */
+  onCurrentCharEl?: (el: HTMLElement | null) => void;
 }
 
 /**
@@ -20,20 +32,51 @@ export interface TypingAreaProps {
  * `classList` accessors re-run when the snapshot changes — keystroke updates
  * touch the minimum amount of DOM.
  *
- * The char array is memoised on `expected`: a per-keystroke snapshot tick must
- * not recreate the array, only the per-position class accessors should re-run.
+ * The char array and optional pinyin array are memoised on `expected`: a
+ * per-keystroke snapshot tick must not recreate them, only the per-position
+ * class accessors should re-run.
  */
 export function TypingArea(props: TypingAreaProps): JSX.Element {
-  // Outer memo emits only when the expected *string* changes (Solid memos
-  // dedupe by Object.is on the output), so the inner memo only re-runs
-  // — and the spread only allocates — on a new run, not on every snapshot.
+  let containerRef: HTMLElement | undefined;
+
   const expected = createMemo(() => props.typing.expected);
   const chars = createMemo(() => [...expected()]);
+  const isZh = createMemo(() => props.lang === "zh");
+  const withPinyin = createMemo(() => isZh() && Boolean(props.showPinyin));
+
+  const pinyins = createMemo<readonly string[]>(() => {
+    if (!withPinyin()) return [];
+    const text = expected();
+    const arr = pinyin(text, { type: "array", nonZh: "consecutive" });
+    // `pinyin(text, { type: "array" })` with nonZh="consecutive" groups ASCII runs;
+    // when we want 1:1 alignment with `chars()`, use `nonZh: "spaced"` or map per char
+    // if lengths diverge.
+    if (arr.length === text.length) {
+      return arr;
+    }
+    return [...text].map((ch) => (CJK_CHAR.test(ch) ? pinyin(ch) : ""));
+  });
+
+  // Notify host whenever the active cursor position changes so the hidden IME
+  // input can follow `.char--current` and anchor the OS candidate window.
+  createEffect(() => {
+    void props.typing.pos;
+    void expected();
+    if (!props.onCurrentCharEl || !containerRef) return;
+    const active = containerRef.querySelector<HTMLElement>(".char--current");
+    props.onCurrentCharEl(active);
+  });
+
   return (
     <section
+      ref={containerRef}
       class="typing-area"
-      classList={{ "typing-area--no-ws": !props.showWhitespace }}
-      aria-label="typing area"
+      classList={{
+        "typing-area--no-ws": !props.showWhitespace,
+        "typing-area--zh": isZh(),
+        "typing-area--pinyin": withPinyin(),
+      }}
+      aria-label={isZh() ? "中文打字区" : "typing area"}
     >
       <Index each={chars()}>
         {(char, index) => (
@@ -46,9 +89,20 @@ export function TypingArea(props: TypingAreaProps): JSX.Element {
               "char--space": char() === " ",
               "char--tab": char() === "\t",
               "char--newline": char() === "\n",
+              "char--with-pinyin": withPinyin() && char() !== "\n",
             }}
           >
-            {char()}
+            <Show when={withPinyin() && char() !== "\n"}>
+              <span class="char__pinyin" aria-hidden="true">
+                {CJK_CHAR.test(char()) ? (pinyins()[index] ?? "") : "\u00A0"}
+              </span>
+            </Show>
+            <Show when={index === props.typing.pos && props.composingText}>
+              <span class="char__composing" aria-hidden="true">
+                {props.composingText}
+              </span>
+            </Show>
+            <span class={withPinyin() ? "char__glyph" : undefined}>{char()}</span>
           </span>
         )}
       </Index>

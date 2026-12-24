@@ -38,7 +38,10 @@ export interface SecondBin {
  * of defence — a long sequence of capped gaps still can't produce more
  * than 15 minutes of bins.
  */
-export function binBySecond(steps: readonly Step[]): SecondBin[] {
+export function binBySecond(
+  steps: readonly Step[],
+  charsPerWord: number = CHARS_PER_WORD,
+): SecondBin[] {
   const first = steps[0];
   if (first === undefined) {
     return [];
@@ -74,7 +77,7 @@ export function binBySecond(steps: readonly Step[]): SecondBin[] {
       second: index + 1,
       chars: bucket.chars,
       errors: bucket.errors,
-      rawWpm: roundTo2((bucket.chars * (MS_PER_MINUTE / 1000)) / CHARS_PER_WORD),
+      rawWpm: roundTo2((bucket.chars * (MS_PER_MINUTE / 1000)) / charsPerWord),
     });
   }
   return result;

@@ -19,3 +19,5 @@ export {
   pickWeightedByLength,
 } from "./sources";
 export type { Filter, Passage } from "./types";
+export type { ZhWordsOptions } from "./zh-words";
+export { generateZhWords, ZH_COMMON_WORDS } from "./zh-words";

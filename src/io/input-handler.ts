@@ -26,6 +26,12 @@ export interface InputHandlerOptions {
   isEnabled?: () => boolean;
   /** Gates Enter → onConfirm. Same semantics as `isEnabled`. */
   shouldConfirm?: () => boolean;
+  /**
+   * When true (Chinese IME mode), printable keys and Backspace are left to the
+   * focused IME input element (compositionend / beforeinput) instead of being
+   * intercepted at the window keydown level. Tab still restarts the run.
+   */
+  isImeMode?: () => boolean;
   /** Timestamp source. Defaults to performance.now, injectable for tests. */
   clock?: () => number;
 }
@@ -66,6 +72,7 @@ export function attachInputHandler(
 ): InputHandlerHandle {
   const isEnabled = options.isEnabled ?? (() => true);
   const shouldConfirm = options.shouldConfirm ?? (() => false);
+  const isImeMode = options.isImeMode ?? (() => false);
   const clock = options.clock ?? (() => performance.now());
 
   const safely = (fn: () => void): void => {
@@ -102,15 +109,21 @@ export function attachInputHandler(
     if (!isEnabled()) {
       return;
     }
+    if (event.key === "Tab") {
+      event.preventDefault();
+      safely(() => callbacks.onRestart());
+      return;
+    }
+    // In IME mode (Chinese), let the focused input receive keystrokes and
+    // Backspace so OS IME composition, candidate selection, and editing work
+    // natively.
+    if (isImeMode()) {
+      return;
+    }
     if (event.key === "Backspace") {
       event.preventDefault();
       const ts = clock();
       safely(() => callbacks.onBackspace(ts));
-      return;
-    }
-    if (event.key === "Tab") {
-      event.preventDefault();
-      safely(() => callbacks.onRestart());
       return;
     }
     // A single-codepoint `key` is a printable character (letter, digit,

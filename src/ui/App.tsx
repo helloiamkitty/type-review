@@ -1,11 +1,14 @@
 import type { JSX } from "solid-js";
 import { createMemo, createSignal, onCleanup, Show } from "solid-js";
 import type { CorpusEntry } from "../engine/corpus";
-import type { ProfileSettings, Session } from "../engine/session";
+import type { Language, ProfileSettings, Session } from "../engine/session";
 import type { ProfileStore } from "../io";
 import {
   bundledCode,
   bundledQuotes,
+  bundledZhPoetry,
+  bundledZhProse,
+  bundledZhQuotes,
   createCompositeCorpus,
   createCorpusSessionAdapter,
   createDifficultSource,
@@ -13,6 +16,7 @@ import {
   createKeyEventBus,
   createProfileStore,
   createUserSource,
+  createZhWordsSource,
   NoPersistStore,
   validateSettings,
 } from "../io";
@@ -39,6 +43,7 @@ import { createSessionHandlers } from "./hooks/use-session-handlers";
 import { createShowWhitespace } from "./hooks/use-show-whitespace";
 import { createSnapshotView } from "./hooks/use-snapshot";
 import { createUserCorpus } from "./hooks/use-user-corpus";
+import { createZhCorpusChannel } from "./hooks/use-zh-corpus-channel";
 import { Library } from "./Library";
 import { logFailure } from "./log";
 import { MacApp } from "./MacApp";
@@ -99,9 +104,10 @@ export function App(props: AppProps = {}): JSX.Element {
   // in auto mode.
   const userCorpus = createUserCorpus();
   const corpusChannel = createCorpusChannel();
+  const zhCorpusChannel = createZhCorpusChannel();
   const corpus = createCompositeCorpus({
     channels: [
-      { name: "user", source: createUserSource(() => userCorpus.passages()) },
+      { name: "user", source: createUserSource(() => userCorpus.passages(), "en") },
       { name: "quote", source: bundledQuotes },
       { name: "code", source: bundledCode },
       { name: "difficult", source: createDifficultSource(Math.random) },
@@ -109,14 +115,27 @@ export function App(props: AppProps = {}): JSX.Element {
     ],
     activeChannel: () => corpusChannel.channel(),
   });
+  const zhCorpus = createCompositeCorpus({
+    channels: [
+      { name: "user", source: createUserSource(() => userCorpus.passages(), "zh") },
+      { name: "zh-prose", source: bundledZhProse },
+      { name: "zh-quote", source: bundledZhQuotes },
+      { name: "zh-poetry", source: bundledZhPoetry },
+      { name: "zh-words", source: createZhWordsSource(Math.random) },
+    ],
+    activeChannel: () => zhCorpusChannel.channel(),
+  });
   const [currentEntry, setCurrentEntry] = createSignal<CorpusEntry | null>(null);
   const corpusAdapter = createCorpusSessionAdapter(corpus, Math.random, {
     onEntryPicked: setCurrentEntry,
+    zhCorpus,
   });
 
   const [loadBanner, setLoadBanner] = createSignal<LoadBanner>(null);
   const [saveBanner, setSaveBanner] = createSignal<SaveBanner>(null);
   const [runCrashed, setRunCrashed] = createSignal(false);
+  const [uiLang, setUiLang] = createSignal<Language>("en");
+  const [showPinyin, setShowPinyin] = createSignal(false);
 
   /** True iff the named route is currently active. */
   const is = (name: RouteName): boolean => router.route().name === name;
@@ -191,6 +210,30 @@ export function App(props: AppProps = {}): JSX.Element {
     }
   };
 
+  const handleZhCorpusChannelChange: typeof zhCorpusChannel.setChannel = (next) => {
+    if (next === zhCorpusChannel.channel()) return;
+    zhCorpusChannel.setChannel(next);
+    if (is("practice")) {
+      session.start();
+      view.syncNow();
+    }
+  };
+
+  const handleLanguageChange = (next: Language): void => {
+    if ((session.profile.settings.language ?? "en") === next) return;
+    applySettings({
+      ...session.profile.settings,
+      language: next,
+    });
+  };
+
+  const handleTogglePinyin = (): void => {
+    applySettings({
+      ...session.profile.settings,
+      zhShowPinyin: !(session.profile.settings.zhShowPinyin ?? false),
+    });
+  };
+
   const applySettings = (next: ProfileSettings): void => {
     const validated = validateSettings(next);
     if (validated === null) {
@@ -198,6 +241,8 @@ export function App(props: AppProps = {}): JSX.Element {
       return;
     }
     session.updateSettings(validated);
+    setUiLang(validated.language ?? "en");
+    setShowPinyin(validated.zhShowPinyin ?? false);
     persist();
     // Settings is immediate-mode now — every control change calls this.
     // No navigation here; the user stays on the settings page until they
@@ -260,6 +305,7 @@ export function App(props: AppProps = {}): JSX.Element {
 
   const {
     onChar: handleSessionInput,
+    onText: handleSessionText,
     onBackspace: handleBackspace,
     onRestart: handleRestart,
   } = createSessionHandlers({
@@ -279,6 +325,8 @@ export function App(props: AppProps = {}): JSX.Element {
     onReady: (deps) => {
       session = deps.session;
       store = deps.store;
+      setUiLang(deps.session.profile.settings.language ?? "en");
+      setShowPinyin(deps.session.profile.settings.zhShowPinyin ?? false);
       view.attach(() => session.snapshot());
     },
     onResult: () => persist(),
@@ -294,6 +342,7 @@ export function App(props: AppProps = {}): JSX.Element {
     enabled: {
       isEnabled: () => is("practice") && !runCrashed(),
       shouldConfirm: () => is("results"),
+      isImeMode: () => session.profile.settings.language === "zh" || view.snapshot()?.lang === "zh",
     },
   });
 
@@ -316,16 +365,23 @@ export function App(props: AppProps = {}): JSX.Element {
           <Show when={is("practice")}>
             <PracticeStage
               snap={snap()}
+              language={uiLang()}
+              onLanguageChange={handleLanguageChange}
+              showPinyin={showPinyin()}
+              onTogglePinyin={handleTogglePinyin}
               keyboardLayout={keyboardLayout.layout()}
               keymap={keymap.keymap()}
               keySoundPack={keySounds.packName()}
               onKeySoundPackChange={keySounds.setPackName}
               corpusChannel={corpusChannel.channel()}
               onCorpusChannelChange={handleCorpusChannelChange}
+              zhCorpusChannel={zhCorpusChannel.channel()}
+              onZhCorpusChannelChange={handleZhCorpusChannelChange}
               pressedKeys={pressedKeys}
               bindHiddenInput={(el) => (hiddenInputRef = el)}
               onStageTap={() => hiddenInputRef?.focus()}
               onSoftKeyboardChar={handleSessionInput}
+              onImeCommit={handleSessionText}
               onSoftKeyboardBackspace={handleBackspace}
               showWhitespace={showWhitespace.visible()}
               onCustomText={runCustomText}
@@ -345,6 +401,7 @@ export function App(props: AppProps = {}): JSX.Element {
           <Show when={is("stats")}>
             <StatsView
               profile={session.profile}
+              lang={uiLang()}
               onStart={() => router.navigate("practice")}
               {...(seedProfile ? { onSeed: seedProfile } : {})}
             />
@@ -352,6 +409,7 @@ export function App(props: AppProps = {}): JSX.Element {
 
           <Show when={is("library")}>
             <Library
+              lang={uiLang()}
               passages={userCorpus.passages()}
               onAdd={userCorpus.add}
               onRemove={userCorpus.remove}
@@ -400,6 +458,7 @@ export function App(props: AppProps = {}): JSX.Element {
           </Show>
 
           <BottomNav
+            lang={uiLang()}
             activePractice={is("practice")}
             activeStats={is("stats")}
             activeLibrary={is("library")}

@@ -50,6 +50,12 @@ export interface SanitizeOptions {
    * flow regardless of how the source was wrapped.
    */
   preserveLayout?: boolean;
+  /**
+   * Preserve BMP CJK ideographs and standard Chinese full-width punctuation
+   * instead of folding everything to ASCII. Used by Chinese corpora and
+   * Chinese user uploads.
+   */
+  allowCjk?: boolean;
 }
 
 /**
@@ -156,7 +162,104 @@ export interface SanitizeResult {
   truncated: boolean;
 }
 
+/** Returns true if `text` contains at least two CJK Unified Ideographs. */
+export function containsChinese(text: string): boolean {
+  const matches = text.match(/[\u4e00-\u9fff]/g);
+  return matches !== null && matches.length >= 2;
+}
+
+/**
+ * Strips Chinese & ASCII punctuation from a Chinese passage when the user
+ * disables punctuation practice. Collapses any resulting double spaces.
+ */
+export function stripChinesePunctuation(text: string): string {
+  return text
+    .replace(/[，。！？；：“”‘’（）《》、—…·【】「」『』.,!?;:'"()[\]<>-]/g, "")
+    .replace(/[ \t]+/g, " ")
+    .trim();
+}
+
+function isAllowedCjkCode(code: number): boolean {
+  return (
+    (code >= 0x4e00 && code <= 0x9fff) || // CJK Unified Ideographs
+    (code >= 0x3400 && code <= 0x4dbf) || // CJK Extension A
+    (code >= 0x3000 && code <= 0x303f) || // CJK Symbols and Punctuation
+    (code >= 0xff01 && code <= 0xff5e) || // Fullwidth ASCII variants
+    (code >= 0x2014 && code <= 0x2026) || // — ‘ ’ “ ” …
+    code === 0x00b7 // ·
+  );
+}
+
+function sanitizeCjk(input: string, options: SanitizeOptions): SanitizeResult {
+  let dropped = 0;
+  const kept: string[] = [];
+  for (const character of input) {
+    // Reject non-BMP characters (emoji, supplementary CJK) — TextInput is BMP-only.
+    if (character.length > 1) {
+      dropped++;
+      continue;
+    }
+    const code = character.charCodeAt(0);
+    if (code >= 0xd800 && code <= 0xdfff) {
+      dropped++;
+      continue;
+    }
+    if (
+      code === 0x09 ||
+      code === 0x0a ||
+      code === 0x0b ||
+      code === 0x0c ||
+      code === 0x0d ||
+      code === 0x20
+    ) {
+      kept.push(character);
+      continue;
+    }
+    if (code === 0x3000) {
+      // Ideographic full-width space → plain space (collapsed below).
+      kept.push(" ");
+      continue;
+    }
+    if ((code >= 0x20 && code < 0x7f) || isAllowedCjkCode(code)) {
+      kept.push(character);
+      continue;
+    }
+    dropped++;
+  }
+
+  let text = kept.join("").replace(/\r\n?/g, "\n");
+  if (!options.preserveLayout) {
+    text = text.replace(/[ \t\v\f\n]+/g, (match) => {
+      let newlines = 0;
+      for (let i = 0; i < match.length; i++) {
+        if (match.charCodeAt(i) === 0x0a) newlines++;
+      }
+      return newlines >= 2 ? "\n\n" : "";
+    });
+  }
+  text = text.trim();
+
+  const truncated = text.length > MAX_PASSAGE_CHARS;
+  if (truncated) {
+    text = text.slice(0, MAX_PASSAGE_CHARS);
+    const lastBreak = Math.max(
+      text.lastIndexOf("\n"),
+      text.lastIndexOf("。"),
+      text.lastIndexOf("！"),
+      text.lastIndexOf("？"),
+    );
+    if (lastBreak > MAX_PASSAGE_CHARS * 0.8) {
+      text = text.slice(0, lastBreak + 1);
+    }
+    text = text.trimEnd();
+  }
+  return { text, droppedChars: dropped, truncated };
+}
+
 export function sanitize(input: string, options: SanitizeOptions = {}): SanitizeResult {
+  if (options.allowCjk) {
+    return sanitizeCjk(input, options);
+  }
   let dropped = 0;
   const kept: string[] = [];
   // One character of the input at a time, each given its compatibility

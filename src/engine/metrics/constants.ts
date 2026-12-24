@@ -5,5 +5,7 @@
  */
 
 export const MS_PER_MINUTE = 60_000;
-/** Standard "word" length shared by every WPM convention. */
+/** Standard "word" length shared by every English WPM convention. */
 export const CHARS_PER_WORD = 5;
+/** Chinese typing speed is measured in characters per minute (字/分). */
+export const CHARS_PER_WORD_ZH = 1;

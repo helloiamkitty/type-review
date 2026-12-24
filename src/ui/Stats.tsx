@@ -1,7 +1,9 @@
 import type { JSX } from "solid-js";
-import { createMemo, For, Show } from "solid-js";
-import type { Profile, RunResult } from "../engine/session";
-import { CHANNEL_LABELS } from "../io";
+import { createMemo, createSignal, For, Show } from "solid-js";
+import type { Language, Profile, RunResult } from "../engine/session";
+import { CHANNEL_LABELS, CHANNEL_LABELS_ZH } from "../io";
+import { InlineSegRadio } from "./components/InlineSegRadio";
+import { uiStrings } from "./i18n";
 import {
   aggregatePerFinger,
   aggregatePerKey,
@@ -22,8 +24,47 @@ import {
 import { Calendar } from "./stats/Calendar";
 import { Heatmap } from "./stats/Heatmap";
 
+const STATS_LANG_OPTIONS: ReadonlyArray<{ value: Language; label: string }> = [
+  { value: "en", label: "English" },
+  { value: "zh", label: "中文" },
+];
+
+interface MissedCharStat {
+  char: string;
+  misses: number;
+  hits: number;
+  errorRate: number;
+}
+
+/** Extracts top missed Chinese characters from run bigram histograms. */
+function topMissedZhChars(results: readonly RunResult[], limit = 10): MissedCharStat[] {
+  const map = new Map<string, { misses: number; hits: number }>();
+  for (const r of results) {
+    for (const [bigram, hit] of r.histogram) {
+      const target = bigram[1];
+      if (!target || !/[\u4e00-\u9fff]/.test(target)) continue;
+      const cur = map.get(target) ?? { misses: 0, hits: 0 };
+      cur.hits += hit.hitCount;
+      cur.misses += hit.missCount;
+      map.set(target, cur);
+    }
+  }
+  return [...map.entries()]
+    .filter(([, v]) => v.misses > 0)
+    .map(([char, v]) => ({
+      char,
+      misses: v.misses,
+      hits: v.hits,
+      errorRate: Math.round((v.misses / Math.max(1, v.hits)) * 100),
+    }))
+    .sort((a, b) => b.misses - a.misses || b.errorRate - a.errorRate)
+    .slice(0, limit);
+}
+
 export interface StatsViewProps {
   profile: Profile;
+  /** Active language context — sets initial language tab and UI strings. */
+  lang?: Language;
   /** Called when the user clicks the empty-state CTA. */
   onStart: () => void;
   /**
@@ -123,9 +164,9 @@ function formatDate(ts: number): string {
  * "unknown" needs an explicit fallback — anything not in a registered
  * channel surfaces as "other" in the source breakdown.
  */
-function labelForChannel(tag: ChannelTag): string {
-  if (tag === "unknown") return "other";
-  return CHANNEL_LABELS[tag];
+function labelForChannel(tag: ChannelTag, lang: Language = "en"): string {
+  if (tag === "unknown") return lang === "zh" ? "其他" : "other";
+  return lang === "zh" ? CHANNEL_LABELS_ZH[tag] : CHANNEL_LABELS[tag];
 }
 
 /**
@@ -135,14 +176,13 @@ function labelForChannel(tag: ChannelTag): string {
  * aliased here for back-compat (see router.ts).
  */
 export function StatsView(props: StatsViewProps): JSX.Element {
-  // `props.profile` is a plain object (mutated by Session, not a signal),
-  // so reads of `props.profile.results` are not reactive. But each panel
-  // calls its derived getter ≥1× per render, and several call it inside
-  // `<For>` / `<Show>` bodies — without memoization the same aggregation
-  // runs 3–5× per route entry. `createMemo` caches each result for the
-  // component's lifetime; on profile updates (route re-entry → re-mount)
-  // the whole tree is rebuilt and the memos recompute once.
-  const results = createMemo(() => props.profile.results);
+  const [filterLang, setFilterLang] = createSignal<Language>(props.lang ?? "en");
+  const isZh = () => filterLang() === "zh";
+  const s = () => uiStrings(filterLang());
+
+  const results = createMemo(() =>
+    props.profile.results.filter((r) => (r.lang ?? "en") === filterLang()),
+  );
   const stats = createMemo<AggregateStats>(() => aggregate(results()));
   const recentSessions = createMemo<RunResult[]>(() => [...results()].reverse().slice(0, 10));
   const sparkValues = createMemo<number[]>(() =>
@@ -152,6 +192,7 @@ export function StatsView(props: StatsViewProps): JSX.Element {
   );
   const perKey = createMemo(() => aggregatePerKey(results()));
   const perFinger = createMemo(() => aggregatePerFinger(perKey()));
+  const missedZh = createMemo(() => (isZh() ? topMissedZhChars(results(), 10) : []));
   const days = createMemo(() => dailyCounts(results()));
   const streaks = createMemo(() => streak(results()));
   const top5 = createMemo(() => topRuns(results(), 5));
@@ -166,22 +207,36 @@ export function StatsView(props: StatsViewProps): JSX.Element {
       <h1 class="sr-only">Stats</h1>
 
       <div class="profile-id">
-        <div class="avatar">YOU</div>
+        <div class="avatar">{isZh() ? "我" : "YOU"}</div>
         <div class="profile-id__text">
-          <div class="profile-id__name">your stats</div>
+          <div class="profile-id__name">{s().yourStats}</div>
           <div class="profile-id__meta">
-            <span>{stats().count} sessions</span>
+            <span>
+              {stats().count} {s().sessionsUnit}
+            </span>
             <span class="profile-id__sep">·</span>
-            <span>{stats().totalMinutes} min typing</span>
+            <span>
+              {stats().totalMinutes} {s().minTypingUnit}
+            </span>
           </div>
+        </div>
+        <div style={{ "margin-left": "auto" }}>
+          <InlineSegRadio
+            label={s().langLabel}
+            options={STATS_LANG_OPTIONS}
+            value={filterLang()}
+            onChange={setFilterLang}
+          />
         </div>
       </div>
 
       <Show
         when={stats().count > 0}
-        fallback={<EmptyState onStart={() => props.onStart()} onSeed={props.onSeed} />}
+        fallback={
+          <EmptyState onStart={() => props.onStart()} onSeed={props.onSeed} lang={filterLang()} />
+        }
       >
-        <HeroRow stats={stats()} />
+        <HeroRow stats={stats()} lang={filterLang()} />
         <Show when={props.onSeed}>
           <p class="empty-note" style={{ "margin-top": "calc(-1 * var(--space-4))" }}>
             <button type="button" class="link" onClick={() => props.onSeed?.()}>
@@ -192,10 +247,36 @@ export function StatsView(props: StatsViewProps): JSX.Element {
 
         {/* Row 1 — diagnostic + behavioral */}
         <div class="stats-grid stats-grid--2col">
-          <PanelSection label="your slow keys">
-            <Heatmap stats={perKey()} />
-          </PanelSection>
-          <PanelSection label="last 60 days">
+          <Show
+            when={!isZh()}
+            fallback={
+              <PanelSection label={s().slowCharsZh}>
+                <Show
+                  when={missedZh().length > 0}
+                  fallback={<div class="empty-note">{s().noMissedChars}</div>}
+                >
+                  <div class="zh-missed-chars">
+                    <For each={missedZh()}>
+                      {(item) => (
+                        <div
+                          class="zh-missed-chip"
+                          title={`错误 ${item.misses} 次 / 总计 ${item.hits} 次 (${item.errorRate}%)`}
+                        >
+                          <span class="zh-missed-chip__char">{item.char}</span>
+                          <span class="zh-missed-chip__meta">×{item.misses}</span>
+                        </div>
+                      )}
+                    </For>
+                  </div>
+                </Show>
+              </PanelSection>
+            }
+          >
+            <PanelSection label="your slow keys">
+              <Heatmap stats={perKey()} />
+            </PanelSection>
+          </Show>
+          <PanelSection label={s().last60Days}>
             <Calendar dailyCounts={days()} streak={streaks()} />
           </PanelSection>
         </div>
@@ -203,32 +284,34 @@ export function StatsView(props: StatsViewProps): JSX.Element {
         {/* Row 2 — hall of fame + WPM by source */}
         <div class="stats-grid stats-grid--2col">
           <TopRunsPanel runs={top5()} />
-          <PanelSection label="wpm by source">
+          <PanelSection label={isZh() ? "各语料字速" : "wpm by source"}>
             <ChannelBars channels={channels()} />
           </PanelSection>
         </div>
 
         {/* Row 3 — distribution + slowest bigrams */}
-        <div class="stats-grid stats-grid--2col">
-          <PanelSection label="wpm distribution">
-            <Distribution bins={distribution()} />
-          </PanelSection>
-          <SlowBigramsPanel bigrams={slowBigrams()} />
-        </div>
+        <Show when={!isZh()}>
+          <div class="stats-grid stats-grid--2col">
+            <PanelSection label="wpm distribution">
+              <Distribution bins={distribution()} />
+            </PanelSection>
+            <SlowBigramsPanel bigrams={slowBigrams()} />
+          </div>
 
-        {/* Row 4 — per-finger bars + word frequency */}
-        <div class="stats-grid stats-grid--2col">
-          <PanelSection label="by finger">
-            <FingerBars fingers={perFinger()} />
-          </PanelSection>
-          <TopWordsPanel words={top10Words()} />
-        </div>
+          {/* Row 4 — per-finger bars + word frequency */}
+          <div class="stats-grid stats-grid--2col">
+            <PanelSection label="by finger">
+              <FingerBars fingers={perFinger()} />
+            </PanelSection>
+            <TopWordsPanel words={top10Words()} />
+          </div>
+        </Show>
 
         <MilestonesPanel achievements={achievements()} />
 
         {/* Recent runs + sparkline */}
         <div class="stats-grid stats-grid--2col">
-          <PanelSection label="recent · wpm" labelSpacing="space-4">
+          <PanelSection label={isZh() ? "近期 · 字/分" : "recent · wpm"} labelSpacing="space-4">
             <Sparkline values={sparkValues()} />
           </PanelSection>
           <RecentSessionsPanel sessions={recentSessions()} />
@@ -259,12 +342,17 @@ function PanelSection(props: {
   );
 }
 
-function EmptyState(props: { onStart: () => void; onSeed?: () => void }): JSX.Element {
+function EmptyState(props: {
+  onStart: () => void;
+  onSeed?: () => void;
+  lang?: Language;
+}): JSX.Element {
+  const isZh = () => props.lang === "zh";
   return (
     <div class="empty-note">
-      no sessions yet —{" "}
+      {isZh() ? "暂无中文练习记录 — " : "no sessions yet — "}
       <button type="button" class="link" onClick={() => props.onStart()}>
-        start typing
+        {isZh() ? "开始练习" : "start typing"}
       </button>
       <Show when={props.onSeed}>
         {" · "}
@@ -276,13 +364,14 @@ function EmptyState(props: { onStart: () => void; onSeed?: () => void }): JSX.El
   );
 }
 
-function HeroRow(props: { stats: AggregateStats }): JSX.Element {
+function HeroRow(props: { stats: AggregateStats; lang?: Language }): JSX.Element {
+  const isZh = () => props.lang === "zh";
   return (
     <div class="profile-hero">
-      <Cell label="best wpm" value={props.stats.bestWpm} accent />
-      <Cell label="avg wpm" value={props.stats.avgWpm} />
-      <Cell label="sessions" value={props.stats.count} />
-      <Cell label="minutes" value={props.stats.totalMinutes} />
+      <Cell label={isZh() ? "最高字速" : "best wpm"} value={props.stats.bestWpm} accent />
+      <Cell label={isZh() ? "平均字速" : "avg wpm"} value={props.stats.avgWpm} />
+      <Cell label={isZh() ? "练习次数" : "sessions"} value={props.stats.count} />
+      <Cell label={isZh() ? "分钟" : "minutes"} value={props.stats.totalMinutes} />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import type { BigramHit } from "../../engine/adaptive";
 import type { RunMetrics } from "../../engine/metrics";
-import type { Mode, Profile, ProfileSettings } from "../../engine/session";
+import type { Language, Mode, Profile, ProfileSettings } from "../../engine/session";
 
 /**
  * Outcome of a profile load. Distinguishes the three legitimately different
@@ -43,6 +43,7 @@ export interface SerializedProfile {
 export interface SerializedRunResult {
   index: number;
   mode: Mode;
+  lang?: Language;
   timestamp: number;
   passageId: string;
   text: string;

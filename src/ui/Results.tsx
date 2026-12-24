@@ -2,7 +2,8 @@ import type { JSX } from "solid-js";
 import { createSignal, For, onCleanup, Show } from "solid-js";
 import type { LessonKey, LessonPlan } from "../engine/adaptive";
 import type { CorpusEntry } from "../engine/corpus";
-import type { RunResult } from "../engine/session";
+import type { Language, RunResult } from "../engine/session";
+import { uiStrings } from "./i18n";
 import type { Milestone } from "./stats/aggregations";
 
 function Stat(props: { label: string; value: string | number; big?: boolean }): JSX.Element {
@@ -58,10 +59,12 @@ function ReplayButton(props: {
   text: string;
   durationMs: number;
   typedChars: number;
+  lang?: Language;
 }): JSX.Element {
   const [playing, setPlaying] = createSignal(false);
   const [visible, setVisible] = createSignal(0);
   let timer: ReturnType<typeof setInterval> | null = null;
+  const s = () => uiStrings(props.lang ?? "en");
 
   const stop = (): void => {
     if (timer !== null) {
@@ -106,11 +109,11 @@ function ReplayButton(props: {
   return (
     <section class="replay" aria-label="replay">
       <div class="label" style={{ "margin-bottom": "var(--space-2)" }}>
-        replay
+        {s().replay}
       </div>
       <pre class="replay__text">{props.text.slice(0, visible())}</pre>
       <button type="button" class="link" onClick={play}>
-        {playing() ? "stop" : "play"}
+        {playing() ? s().stop : s().play}
       </button>
     </section>
   );
@@ -123,6 +126,7 @@ function ReplayButton(props: {
  */
 function ShareButton(props: { result: RunResult; entry: CorpusEntry | null }): JSX.Element {
   const [copied, setCopied] = createSignal(false);
+  const s = () => uiStrings(props.result.lang ?? "en");
   const payload = (): string => {
     const data = {
       v: 1,
@@ -131,6 +135,7 @@ function ShareButton(props: { result: RunResult; entry: CorpusEntry | null }): J
       raw: Math.round(props.result.metrics.rawWpm),
       dur: Math.round(props.result.metrics.durationMs / 1000),
       m: props.result.mode,
+      ...(props.result.lang === "zh" ? { lang: "zh" } : {}),
       // Attribution if we have it — fits in URL even at max length.
       title: props.entry?.attribution?.title ?? null,
       author: props.entry?.attribution?.author ?? null,
@@ -177,7 +182,7 @@ function ShareButton(props: { result: RunResult; entry: CorpusEntry | null }): J
   return (
     <p class="empty-note" style={{ "margin-top": "var(--space-3)" }}>
       <button type="button" class="link" onClick={copy}>
-        {copied() ? "copied!" : "copy share link"}
+        {copied() ? s().copied : s().copyShareLink}
       </button>
     </p>
   );
@@ -210,12 +215,14 @@ export function Results(props: {
 }): JSX.Element {
   const metrics = (): RunResult["metrics"] => props.result.metrics;
   const attribution = (): CorpusEntry["attribution"] | null => props.entry?.attribution ?? null;
+  const lang = (): Language => props.result.lang ?? "en";
+  const s = () => uiStrings(lang());
 
   return (
     <div class="results">
       <Show when={props.unlocked.length > 0}>
         <section class="achievement" role="status" aria-live="polite">
-          <span class="achievement__title">achievement unlocked</span>
+          <span class="achievement__title">{s().achievementUnlocked}</span>
           <For each={props.unlocked}>{(m) => <span class="achievement__chip">{m.label}</span>}</For>
         </section>
       </Show>
@@ -236,19 +243,21 @@ export function Results(props: {
 
       <div class="stat-grid">
         <Stat
-          label={metrics().wpmStdDev > 0 ? `wpm · ±${metrics().wpmStdDev}` : "wpm"}
+          label={
+            metrics().wpmStdDev > 0 ? `${s().speedUnit} · ±${metrics().wpmStdDev}` : s().speedUnit
+          }
           value={metrics().netWpm}
           big
         />
-        <Stat label="accuracy" value={`${metrics().accuracy}%`} />
-        <Stat label="raw" value={metrics().rawWpm} />
-        <Stat label="consistency" value={`${metrics().consistency}%`} />
+        <Stat label={s().accuracy} value={`${metrics().accuracy}%`} />
+        <Stat label={s().raw} value={metrics().rawWpm} />
+        <Stat label={s().consistency} value={`${metrics().consistency}%`} />
       </div>
 
       <Show when={metrics().wpmSeries.length >= 2}>
-        <section class="run-graph" aria-label="raw wpm per second">
+        <section class="run-graph" aria-label={s().rawSpeedPerSecond}>
           <div class="label" style={{ "margin-bottom": "var(--space-3)" }}>
-            raw wpm per second
+            {s().rawSpeedPerSecond}
           </div>
           <WpmSparkline values={metrics().wpmSeries} />
         </section>
@@ -259,6 +268,7 @@ export function Results(props: {
           text={props.result.text}
           durationMs={props.result.metrics.durationMs}
           typedChars={props.result.metrics.correctChars + props.result.metrics.incorrectChars}
+          lang={lang()}
         />
       </Show>
 
@@ -268,10 +278,10 @@ export function Results(props: {
         {(plan) => (
           <Show
             when={weakKeys(plan()).length > 0}
-            fallback={<p class="results__note">every active key is at target — nice.</p>}
+            fallback={<p class="results__note">{s().allAtTarget}</p>}
           >
             <div class="weak-keys">
-              <span class="weak-keys__label">still weak</span>
+              <span class="weak-keys__label">{s().stillWeak}</span>
               <For each={weakKeys(plan())}>
                 {(key) => (
                   <span
@@ -289,10 +299,10 @@ export function Results(props: {
 
       <div class="actions">
         <button type="button" class="btn btn--primary" onClick={() => props.onNext()}>
-          next <kbd>↵</kbd>
+          {s().next} <kbd>↵</kbd>
         </button>
         <button type="button" class="btn" onClick={() => props.onSettings()}>
-          settings
+          {s().settings}
         </button>
       </div>
     </div>

@@ -7,6 +7,7 @@ import {
   makeEntry,
   pickWeightedByLength,
 } from "../../engine/corpus";
+import { containsChinese } from "./sanitize";
 import type { UserPassage } from "./user-corpus-store";
 
 /**
@@ -64,11 +65,22 @@ export function createDifficultSource(rng: () => number): CorpusSource {
  * Wraps the live user-passage list as a `CorpusSource`. The list is read
  * fresh on every `pick` via `getPassages()`, so additions / deletions made
  * through the Library screen take effect immediately on the next run.
+ *
+ * When `lang` is specified (`"en"` or `"zh"`), filters user passages to match
+ * that language so Chinese uploads appear in Chinese mode and English uploads
+ * appear in English mode.
  */
-export function createUserSource(getPassages: () => readonly UserPassage[]): CorpusSource {
+export function createUserSource(
+  getPassages: () => readonly UserPassage[],
+  lang?: "en" | "zh",
+): CorpusSource {
   return {
     pick(ctx) {
-      const passages = getPassages();
+      const passages = getPassages().filter((p) => {
+        if (lang === "zh") return containsChinese(p.text);
+        if (lang === "en") return !containsChinese(p.text);
+        return true;
+      });
       if (passages.length === 0) return null;
       const entries: CorpusEntry[] = passages.map((p) =>
         makeEntry(p.id, "user", p.text, {

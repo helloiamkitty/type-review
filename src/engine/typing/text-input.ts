@@ -23,19 +23,64 @@ export interface TextInputOptions {
    * "confidence mode" preference on the Settings page).
    */
   noBackspace?: boolean;
+  /**
+   * When true, half-width ASCII punctuation matches the corresponding
+   * full-width Chinese punctuation (e.g. `,` matches `，`, `.` matches `。`).
+   */
+  lenientPunctuation?: boolean;
+}
+
+const LENIENT_PUNCTUATION_MAP: Readonly<Record<string, readonly string[]>> = {
+  "，": [","],
+  "。": ["."],
+  "！": ["!"],
+  "？": ["?"],
+  "；": [";"],
+  "：": [":"],
+  "（": ["("],
+  "）": [")"],
+  "“": ['"'],
+  "”": ['"'],
+  "‘": ["'"],
+  "’": ["'"],
+  "、": [",", "\\", "/"],
+  "【": ["["],
+  "】": ["]"],
+  "《": ["<"],
+  "》": [">"],
+  ",": ["，"],
+  ".": ["。"],
+  "!": ["！"],
+  "?": ["？"],
+  ";": ["；"],
+  ":": ["："],
+  "(": ["（"],
+  ")": ["）"],
+};
+
+function charsMatch(typed: string, expected: string, lenientPunctuation: boolean): boolean {
+  if (typed === expected) {
+    return true;
+  }
+  if (!lenientPunctuation) {
+    return false;
+  }
+  const alts = LENIENT_PUNCTUATION_MAP[expected];
+  return alts !== undefined && alts.includes(typed);
 }
 
 /**
  * The typing hot loop. Pure, DOM-free, framework-free: it consumes keystroke
  * events and tracks per-character state plus an append-only keystroke log.
  *
- * Characters are modeled as single-character strings, which is sufficient for
- * the Latin-script corpus this app targets.
+ * Supports both single-character Latin keystrokes and multi-character IME
+ * commits (e.g. Chinese phrases).
  */
 export class TextInput {
   readonly expected: string;
   private readonly stopOnError: boolean;
   private readonly noBackspace: boolean;
+  private readonly lenientPunctuation: boolean;
   private readonly _statuses: CharStatus[];
   private readonly _steps: Step[] = [];
   private _pos = 0;
@@ -57,6 +102,7 @@ export class TextInput {
     this.expected = expected;
     this.stopOnError = options.stopOnError ?? false;
     this.noBackspace = options.noBackspace ?? false;
+    this.lenientPunctuation = options.lenientPunctuation ?? false;
     this._statuses = new Array<CharStatus>(expected.length).fill("untyped");
     // Sanitize emits `\n\n` between paragraphs. They're not typeable from
     // a real keyboard via our input handler (Enter is reserved for "go
@@ -133,7 +179,7 @@ export class TextInput {
       // Unreachable: guarded by `completed` above. Fail loud if the invariant breaks.
       throw new Error(`TextInput position ${this._pos} out of range`);
     }
-    const typo = typed !== expectedChar;
+    const typo = !charsMatch(typed, expectedChar, this.lenientPunctuation);
     const rawInterval = this._lastTimeStamp === null ? 0 : timeStamp - this._lastTimeStamp;
     // Negative intervals (clock skew, monotonicity break) are floored to 0.
     // Long pauses (tab freeze) are capped so a single gap can't drag the
@@ -163,6 +209,55 @@ export class TextInput {
     this._pos++;
     this._skipNonTypeable();
     return this.completed ? "completed" : "running";
+  }
+
+  /**
+   * Commit a multi-character IME string (e.g. a Chinese phrase committed via
+   * `compositionend`). Distributes elapsed time evenly across the committed
+   * characters so per-second speed curves and consistency stay realistic.
+   * Stops advancing early if `stopOnError` hits a mismatch or the passage ends.
+   */
+  appendText(text: string, timeStamp: number): Feedback {
+    if (this.completed) {
+      return "completed";
+    }
+    if (text.length === 0) {
+      return "running";
+    }
+    // Iterate by code unit (BMP) — skip any stray surrogate halves.
+    const chars: string[] = [];
+    for (let i = 0; i < text.length; i++) {
+      const code = text.charCodeAt(i);
+      if (code >= 0xd800 && code <= 0xdfff) continue;
+      chars.push(text[i] as string);
+    }
+    if (chars.length === 0) {
+      return "running";
+    }
+    if (chars.length === 1) {
+      return this.appendChar(chars[0] as string, timeStamp);
+    }
+
+    const prevTs = this._lastTimeStamp;
+    const totalDelta = prevTs === null ? 0 : Math.max(0, timeStamp - prevTs);
+    const distribute = prevTs !== null && totalDelta > 0 && totalDelta <= PAUSE_CAP_MS;
+
+    let feedback: Feedback = "running";
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i] as string;
+      const charTs = distribute ? prevTs + (totalDelta * (i + 1)) / chars.length : timeStamp;
+      const posBefore = this._pos;
+      feedback = this.appendChar(ch, charTs);
+      if (feedback === "completed") {
+        return "completed";
+      }
+      // In stopOnError mode, halt the batch at the first mistyped character so
+      // remaining characters of the phrase don't pile up against the same slot.
+      if (this.stopOnError && this._pos === posBefore) {
+        return "running";
+      }
+    }
+    return feedback;
   }
 
   /**

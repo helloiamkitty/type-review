@@ -2,9 +2,12 @@ export { bundledCode, bundledQuotes } from "./corpus/bundled";
 export type { ChannelMeta } from "./corpus/channel-meta";
 export {
   CHANNEL_LABELS,
+  CHANNEL_LABELS_ZH,
   CHANNEL_NAMES,
   CHANNELS,
   classifyPassageId,
+  EN_CHANNELS,
+  ZH_CHANNELS,
 } from "./corpus/channel-meta";
 export {
   createDifficultSource,
@@ -20,7 +23,12 @@ export type { FileKind } from "./corpus/parse-text";
 export { inferFileKind, parseFile } from "./corpus/parse-text";
 export type { RawQuote } from "./corpus/quotes";
 export { createQuotesSource } from "./corpus/quotes";
-export { MAX_PASSAGE_CHARS, sanitize } from "./corpus/sanitize";
+export {
+  containsChinese,
+  MAX_PASSAGE_CHARS,
+  sanitize,
+  stripChinesePunctuation,
+} from "./corpus/sanitize";
 export type { CorpusSessionAdapter, CorpusSessionAdapterOptions } from "./corpus/session-adapter";
 export { createCorpusSessionAdapter } from "./corpus/session-adapter";
 export type { UserCorpusStore, UserPassage } from "./corpus/user-corpus-store";
@@ -30,6 +38,12 @@ export {
   InMemoryUserCorpusStore,
   MAX_USER_PASSAGES,
 } from "./corpus/user-corpus-store";
+export {
+  bundledZhPoetry,
+  bundledZhProse,
+  bundledZhQuotes,
+  createZhWordsSource,
+} from "./corpus/zh";
 export type {
   InputHandlerCallbacks,
   InputHandlerHandle,

@@ -35,6 +35,7 @@ export function serializeProfile(profile: Profile): SerializedProfile {
       (result): SerializedRunResult => ({
         index: result.index,
         mode: result.mode,
+        ...(result.lang ? { lang: result.lang } : {}),
         timestamp: result.timestamp,
         passageId: result.passageId,
         text: result.text,
@@ -169,6 +170,9 @@ function parseResult(raw: unknown): RunResult | null {
   if (raw.mode !== "adaptive" && raw.mode !== "benchmark") {
     return null;
   }
+  if (raw.lang !== undefined && raw.lang !== "en" && raw.lang !== "zh") {
+    return null;
+  }
   if (
     !isNonNegativeInteger(raw.index, Number.MAX_SAFE_INTEGER) ||
     !isFiniteNumber(raw.timestamp) ||
@@ -192,6 +196,7 @@ function parseResult(raw: unknown): RunResult | null {
   return {
     index: raw.index,
     mode: raw.mode,
+    ...(raw.lang ? { lang: raw.lang as "en" | "zh" } : {}),
     timestamp: raw.timestamp,
     passageId: raw.passageId,
     text: raw.text,

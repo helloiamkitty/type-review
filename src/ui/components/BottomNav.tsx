@@ -1,6 +1,9 @@
 import type { JSX } from "solid-js";
+import type { Language } from "../../engine/session";
+import { uiStrings } from "../i18n";
 
 export interface BottomNavProps {
+  lang?: Language;
   activePractice: boolean;
   activeStats: boolean;
   activeLibrary: boolean;
@@ -17,12 +20,13 @@ export interface BottomNavProps {
  * and what About hubs to), so this is not styled as chrome.
  */
 export function BottomNav(props: BottomNavProps): JSX.Element {
+  const s = () => uiStrings(props.lang ?? "en");
   return (
     <nav class="subnav" aria-label="primary navigation">
-      <NavLink label="practice" active={props.activePractice} onClick={props.onPractice} />
-      <NavLink label="stats" active={props.activeStats} onClick={props.onStats} />
-      <NavLink label="library" active={props.activeLibrary} onClick={props.onLibrary} />
-      <NavLink label="settings" active={props.activeSettings} onClick={props.onSettings} />
+      <NavLink label={s().navPractice} active={props.activePractice} onClick={props.onPractice} />
+      <NavLink label={s().navStats} active={props.activeStats} onClick={props.onStats} />
+      <NavLink label={s().navLibrary} active={props.activeLibrary} onClick={props.onLibrary} />
+      <NavLink label={s().navSettings} active={props.activeSettings} onClick={props.onSettings} />
     </nav>
   );
 }

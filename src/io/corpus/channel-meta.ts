@@ -16,6 +16,8 @@ export interface ChannelMeta {
   readonly name: string;
   /** Label shown to the user (source picker, stats panels). */
   readonly label: string;
+  /** Chinese label shown when UI is in Chinese mode. */
+  readonly labelZh: string;
   /**
    * Passage-id prefix used to classify a historical `RunResult` back
    * to this channel. `null` for `auto` (a composite strategy, not a
@@ -27,20 +29,43 @@ export interface ChannelMeta {
 }
 
 export const CHANNELS = [
-  { name: "auto", label: "auto", idPrefix: null },
-  { name: "quote", label: "quotes", idPrefix: "q-" },
-  { name: "code", label: "codes", idPrefix: "code-" },
-  { name: "user", label: "mine", idPrefix: "u-" },
-  { name: "difficult", label: "difficult", idPrefix: "difficult:" },
-  { name: "drills", label: "drills", idPrefix: "pseudo:" },
+  { name: "auto", label: "auto", labelZh: "自动", idPrefix: null },
+  { name: "quote", label: "quotes", labelZh: "名言", idPrefix: "q-" },
+  { name: "code", label: "codes", labelZh: "代码", idPrefix: "code-" },
+  { name: "user", label: "mine", labelZh: "我的", idPrefix: "u-" },
+  { name: "difficult", label: "difficult", labelZh: "难点", idPrefix: "difficult:" },
+  { name: "drills", label: "drills", labelZh: "练习", idPrefix: "pseudo:" },
+  { name: "zh-prose", label: "prose", labelZh: "散文", idPrefix: "zh-prose-" },
+  { name: "zh-quote", label: "zh quotes", labelZh: "名言", idPrefix: "zh-q-" },
+  { name: "zh-poetry", label: "poetry", labelZh: "诗词", idPrefix: "zh-poetry-" },
+  { name: "zh-words", label: "phrases", labelZh: "词组", idPrefix: "zh-words:" },
 ] as const satisfies ReadonlyArray<ChannelMeta>;
 
 export type ChannelName = (typeof CHANNELS)[number]["name"];
 
+export type TypedChannelMeta = (typeof CHANNELS)[number];
+
 export const CHANNEL_NAMES: readonly ChannelName[] = CHANNELS.map((c) => c.name);
+
+export const EN_CHANNELS: readonly TypedChannelMeta[] = CHANNELS.filter(
+  (c) => !c.name.startsWith("zh-"),
+);
+
+export const ZH_CHANNELS: readonly TypedChannelMeta[] = [
+  CHANNELS[0], // auto
+  CHANNELS[6], // zh-prose
+  CHANNELS[7], // zh-quote
+  CHANNELS[8], // zh-poetry
+  CHANNELS[9], // zh-words
+  CHANNELS[3], // user (mine)
+];
 
 export const CHANNEL_LABELS: Readonly<Record<ChannelName, string>> = Object.fromEntries(
   CHANNELS.map((c) => [c.name, c.label]),
+) as Record<ChannelName, string>;
+
+export const CHANNEL_LABELS_ZH: Readonly<Record<ChannelName, string>> = Object.fromEntries(
+  CHANNELS.map((c) => [c.name, c.labelZh]),
 ) as Record<ChannelName, string>;
 
 /**

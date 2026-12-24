@@ -7,6 +7,7 @@ import { createSnapshotView } from "./use-snapshot";
 function makeSnapshot(netWpm: number): SessionSnapshot {
   return {
     mode: "adaptive",
+    lang: "en",
     typing: {
       expected: "abc",
       statuses: ["untyped", "untyped", "untyped"],

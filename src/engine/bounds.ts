@@ -15,6 +15,7 @@ export interface SettingBounds {
 export interface SettingsBounds {
   readonly targetWpm: SettingBounds;
   readonly wordCount: SettingBounds;
+  readonly zhWordCount: SettingBounds;
   readonly testDurationSec: SettingBounds;
   readonly minAlphabetSize: SettingBounds;
   readonly alphabetExpansion: SettingBounds;
@@ -23,6 +24,7 @@ export interface SettingsBounds {
 export const SETTINGS_BOUNDS: SettingsBounds = {
   targetWpm: { lo: 1, hi: 500, integer: false },
   wordCount: { lo: 1, hi: 1000, integer: true },
+  zhWordCount: { lo: 10, hi: 2000, integer: true },
   testDurationSec: { lo: 5, hi: 600, integer: true },
   minAlphabetSize: { lo: 1, hi: 64, integer: true },
   alphabetExpansion: { lo: 0, hi: 1, integer: false },
@@ -38,6 +40,7 @@ export const SETTINGS_BOUNDS: SettingsBounds = {
 export const UI_BOUNDS: SettingsBounds = {
   targetWpm: { lo: 10, hi: 250, integer: false },
   wordCount: { lo: 5, hi: 200, integer: true },
+  zhWordCount: { lo: 15, hi: 500, integer: true },
   testDurationSec: { lo: 10, hi: 300, integer: true },
   minAlphabetSize: { lo: 1, hi: 26, integer: true },
   alphabetExpansion: { lo: 0, hi: 1, integer: false },

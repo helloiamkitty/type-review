@@ -1,21 +1,34 @@
 import type { JSX } from "solid-js";
 import { createSignal, Show } from "solid-js";
 import { UI_BOUNDS } from "../engine/bounds";
-import type { Mode, PassageLength, ProfileSettings, TestMode } from "../engine/session";
+import type { Language, Mode, PassageLength, ProfileSettings, TestMode } from "../engine/session";
 import { KEY_SOUND_PACKS } from "../io";
 import type { KeyboardLayoutName } from "./components/keyboard-layouts";
 import type { KeyMap } from "./components/keymaps";
 import { RadioGroup } from "./components/RadioGroup";
+import { uiStrings } from "./i18n";
 import type { Theme } from "./theme";
 
 const WORD_COUNTS = [10, 25, 30, 50] as const;
 type WordCount = (typeof WORD_COUNTS)[number];
+
+const ZH_WORD_COUNTS = [30, 60, 100, 200] as const;
+type ZhWordCount = (typeof ZH_WORD_COUNTS)[number];
+
+const LANGUAGE_OPTIONS: ReadonlyArray<{ value: Language; label: string }> = [
+  { value: "en", label: "English" },
+  { value: "zh", label: "中文" },
+];
 
 const MODE_OPTIONS = [
   { value: "adaptive" as Mode, label: "adaptive" },
   { value: "benchmark" as Mode, label: "benchmark" },
 ];
 const WORD_OPTIONS = WORD_COUNTS.map((count) => ({ value: count, label: String(count) }));
+const ZH_WORD_OPTIONS = ZH_WORD_COUNTS.map((count) => ({
+  value: count,
+  label: `${count} 字`,
+}));
 const TEST_MODE_OPTIONS = [
   { value: "words" as TestMode, label: "words" },
   { value: "time" as TestMode, label: "time" },
@@ -129,6 +142,20 @@ export function Settings(props: SettingsProps): JSX.Element {
   const [includePunctuation, setIncludePunctuationSignal] = createSignal(
     props.initial.includePunctuation,
   );
+  const [language, setLanguageSignal] = createSignal<Language>(props.initial.language ?? "en");
+  const [zhWordCount, setZhWordCountSignal] = createSignal<ZhWordCount>(
+    (props.initial.zhWordCount ?? 60) as ZhWordCount,
+  );
+  const [zhIncludePunctuation, setZhIncludePunctuationSignal] = createSignal(
+    props.initial.zhIncludePunctuation ?? true,
+  );
+  const [zhLenientPunctuation, setZhLenientPunctuationSignal] = createSignal(
+    props.initial.zhLenientPunctuation ?? true,
+  );
+  const [zhShowPinyin, setZhShowPinyinSignal] = createSignal(props.initial.zhShowPinyin ?? false);
+
+  const s = () => uiStrings(language());
+  const isZh = () => language() === "zh";
 
   /** Build the full ProfileSettings from current signal values and persist. */
   const applyAll = (): void => {
@@ -156,6 +183,17 @@ export function Settings(props: SettingsProps): JSX.Element {
       passageLength: passageLength(),
       includeNumbers: includeNumbers(),
       includePunctuation: includePunctuation(),
+      language: language(),
+      zhWordCount: clamp(
+        zhWordCount(),
+        UI_BOUNDS.zhWordCount.lo,
+        UI_BOUNDS.zhWordCount.hi,
+        UI_BOUNDS.zhWordCount.integer,
+        props.initial.zhWordCount ?? 60,
+      ),
+      zhIncludePunctuation: zhIncludePunctuation(),
+      zhLenientPunctuation: zhLenientPunctuation(),
+      zhShowPinyin: zhShowPinyin(),
     });
   };
 
@@ -200,6 +238,26 @@ export function Settings(props: SettingsProps): JSX.Element {
     setIncludePunctuationSignal(next);
     applyAll();
   };
+  const setLanguage = (next: Language): void => {
+    setLanguageSignal(next);
+    applyAll();
+  };
+  const setZhWordCount = (next: ZhWordCount): void => {
+    setZhWordCountSignal(next);
+    applyAll();
+  };
+  const setZhIncludePunctuation = (next: boolean): void => {
+    setZhIncludePunctuationSignal(next);
+    applyAll();
+  };
+  const setZhLenientPunctuation = (next: boolean): void => {
+    setZhLenientPunctuationSignal(next);
+    applyAll();
+  };
+  const setZhShowPinyin = (next: boolean): void => {
+    setZhShowPinyinSignal(next);
+    applyAll();
+  };
 
   // Active tab is session-local — fresh "practice" each time settings opens.
   // Persisting it is overkill; switching is one click.
@@ -234,9 +292,22 @@ export function Settings(props: SettingsProps): JSX.Element {
     }
   };
 
+  const tabLabel = (tab: SettingsTab): string => {
+    switch (tab) {
+      case "practice":
+        return s().tabPractice;
+      case "appearance":
+        return s().tabAppearance;
+      case "sound":
+        return s().tabSound;
+      case "data":
+        return s().tabData;
+    }
+  };
+
   return (
     <div class="settings">
-      <h2 class="settings__title">settings</h2>
+      <h2 class="settings__title">{s().settings}</h2>
 
       <div class="settings-card">
         <div class="settings-card__tabs" role="tablist" aria-label="settings sections">
@@ -249,7 +320,7 @@ export function Settings(props: SettingsProps): JSX.Element {
               aria-selected={activeTab() === t.value}
               onClick={() => setActiveTab(t.value)}
             >
-              {t.label}
+              {tabLabel(t.value)}
             </button>
           ))}
         </div>
@@ -259,62 +330,90 @@ export function Settings(props: SettingsProps): JSX.Element {
             <section aria-label="practice">
               <fieldset class="subsection" aria-labelledby="sub-session">
                 <h3 id="sub-session" class="label">
-                  session
+                  {isZh() ? "练习" : "session"}
                 </h3>
+
                 <div class="field">
-                  <span id="lbl-mode" class="field__label">
-                    mode
+                  <span id="lbl-language" class="field__label">
+                    {s().practiceLang}
                   </span>
                   <RadioGroup
-                    name="mode"
-                    labelledBy="lbl-mode"
-                    options={MODE_OPTIONS}
-                    value={mode()}
-                    onChange={setMode}
+                    name="language"
+                    labelledBy="lbl-language"
+                    options={LANGUAGE_OPTIONS}
+                    value={language()}
+                    onChange={setLanguage}
                     orientation="row"
                   />
                   <p class="field__hint">
-                    adaptive drills your weak keys. benchmark is a plain timed test.
+                    {isZh()
+                      ? "中文模式支持系统输入法跟打（拼音/双拼/五笔）与字/分计速。"
+                      : "switch between English typing and Chinese IME typing practice."}
                   </p>
                 </div>
 
-                <div class="field">
-                  <label class="field__label" for="target-wpm">
-                    target speed (wpm)
-                  </label>
-                  <input
-                    id="target-wpm"
-                    class="field__input"
-                    type="number"
-                    min={UI_BOUNDS.targetWpm.lo}
-                    max={UI_BOUNDS.targetWpm.hi}
-                    value={targetWpm()}
-                    // Fires on blur / Enter so we don't snap intermediate digits
-                    // through clamp on every keystroke as the user types "120".
-                    onChange={(event) => setTargetWpm(event.currentTarget.valueAsNumber)}
-                  />
-                  <p class="field__hint">the speed a key must reach to count as mastered.</p>
-                </div>
+                <Show when={!isZh()}>
+                  <div class="field">
+                    <span id="lbl-mode" class="field__label">
+                      mode
+                    </span>
+                    <RadioGroup
+                      name="mode"
+                      labelledBy="lbl-mode"
+                      options={MODE_OPTIONS}
+                      value={mode()}
+                      onChange={setMode}
+                      orientation="row"
+                    />
+                    <p class="field__hint">
+                      adaptive drills your weak keys. benchmark is a plain timed test.
+                    </p>
+                  </div>
+
+                  <div class="field">
+                    <label class="field__label" for="target-wpm">
+                      target speed (wpm)
+                    </label>
+                    <input
+                      id="target-wpm"
+                      class="field__input"
+                      type="number"
+                      min={UI_BOUNDS.targetWpm.lo}
+                      max={UI_BOUNDS.targetWpm.hi}
+                      value={targetWpm()}
+                      onChange={(event) => setTargetWpm(event.currentTarget.valueAsNumber)}
+                    />
+                    <p class="field__hint">the speed a key must reach to count as mastered.</p>
+                  </div>
+                </Show>
 
                 <div class="field">
                   <span id="lbl-test-mode" class="field__label">
-                    benchmark stops on
+                    {isZh() ? s().finishBy : "benchmark stops on"}
                   </span>
                   <RadioGroup
                     name="testMode"
                     labelledBy="lbl-test-mode"
-                    options={TEST_MODE_OPTIONS}
+                    options={
+                      isZh()
+                        ? [
+                            { value: "words" as TestMode, label: s().charsOption },
+                            { value: "time" as TestMode, label: s().timeOption },
+                          ]
+                        : TEST_MODE_OPTIONS
+                    }
                     value={testMode()}
                     onChange={setTestMode}
                     orientation="row"
                   />
                   <p class="field__hint">
-                    words = type a fixed-length passage. time = type freely until the timer runs
-                    out.
+                    {isZh()
+                      ? "按字数 = 打完固定字数的文章；按时间 = 在倒计时结束前自由输入。"
+                      : "words = type a fixed-length passage. time = type freely until the timer runs out."}
                   </p>
                 </div>
 
-                <Show when={testMode() === "words"}>
+                <Show when={testMode() === "words" && !isZh()}>
                   <div class="field">
                     <span id="lbl-words" class="field__label">
                       words per run
@@ -330,10 +429,26 @@ export function Settings(props: SettingsProps): JSX.Element {
                   </div>
                 </Show>
 
+                <Show when={testMode() === "words" && isZh()}>
+                  <div class="field">
+                    <span id="lbl-zh-words" class="field__label">
+                      {s().charsPerRun}
+                    </span>
+                    <RadioGroup
+                      name="zhWords"
+                      labelledBy="lbl-zh-words"
+                      options={ZH_WORD_OPTIONS}
+                      value={zhWordCount()}
+                      onChange={setZhWordCount}
+                      orientation="row"
+                    />
+                  </div>
+                </Show>
+
                 <Show when={testMode() === "time"}>
                   <div class="field">
                     <span id="lbl-time" class="field__label">
-                      duration
+                      {s().duration}
                     </span>
                     <RadioGroup
                       name="time"
@@ -352,7 +467,11 @@ export function Settings(props: SettingsProps): JSX.Element {
                     checked={stopOnError()}
                     onChange={(event) => setStopOnError(event.currentTarget.checked)}
                   />
-                  <span>stop on error (must fix a typo before moving on)</span>
+                  <span>
+                    {isZh()
+                      ? "错字停顿（必须纠正错字后才能继续）"
+                      : "stop on error (must fix a typo before moving on)"}
+                  </span>
                 </label>
 
                 <label class="field__checkbox">
@@ -361,55 +480,112 @@ export function Settings(props: SettingsProps): JSX.Element {
                     checked={noBackspace()}
                     onChange={(event) => setNoBackspace(event.currentTarget.checked)}
                   />
-                  <span>confidence mode (backspace disabled — commit each keystroke)</span>
+                  <span>
+                    {isZh()
+                      ? "信心模式（禁用退格键，落键无悔）"
+                      : "confidence mode (backspace disabled — commit each keystroke)"}
+                  </span>
                 </label>
 
                 <div class="field">
                   <span id="lbl-passage-length" class="field__label">
-                    passage length
+                    {s().passageLength}
                   </span>
                   <RadioGroup
                     name="passageLength"
                     labelledBy="lbl-passage-length"
-                    options={PASSAGE_LENGTH_OPTIONS}
+                    options={
+                      isZh()
+                        ? [
+                            { value: "any" as PassageLength, label: s().lengthAny },
+                            { value: "short" as PassageLength, label: s().lengthShort },
+                            { value: "medium" as PassageLength, label: s().lengthMedium },
+                            { value: "long" as PassageLength, label: s().lengthLong },
+                          ]
+                        : PASSAGE_LENGTH_OPTIONS
+                    }
                     value={passageLength()}
                     onChange={setPassageLength}
                     orientation="row"
                   />
                   <p class="field__hint">
-                    affects quote / library text picks. short ≈ a tweet, long ≈ several paragraphs.
-                    any = match word count.
+                    {isZh()
+                      ? "影响散文、名言与我的语料库的抽选篇幅；“不限”按每次字数匹配。"
+                      : "affects quote / library text picks. short ≈ a tweet, long ≈ several paragraphs. any = match word count."}
                   </p>
                 </div>
               </fieldset>
 
-              <fieldset class="subsection" aria-labelledby="sub-alphabet">
-                <h3 id="sub-alphabet" class="label">
-                  alphabet
-                </h3>
-                <div class="field-group">
-                  <label class="field__checkbox">
-                    <input
-                      type="checkbox"
-                      checked={includeNumbers()}
-                      onChange={(event) => setIncludeNumbers(event.currentTarget.checked)}
-                    />
-                    <span>include numbers in the adaptive alphabet</span>
-                  </label>
-                  <label class="field__checkbox">
-                    <input
-                      type="checkbox"
-                      checked={includePunctuation()}
-                      onChange={(event) => setIncludePunctuation(event.currentTarget.checked)}
-                    />
-                    <span>include punctuation in the adaptive alphabet</span>
-                  </label>
-                  <p class="field__hint">
-                    drill content (pseudo-words) honours these toggles; curated sources (quotes /
-                    codes / mine) always pass through with their natural punctuation and digits.
-                  </p>
-                </div>
-              </fieldset>
+              <Show
+                when={isZh()}
+                fallback={
+                  <fieldset class="subsection" aria-labelledby="sub-alphabet">
+                    <h3 id="sub-alphabet" class="label">
+                      alphabet
+                    </h3>
+                    <div class="field-group">
+                      <label class="field__checkbox">
+                        <input
+                          type="checkbox"
+                          checked={includeNumbers()}
+                          onChange={(event) => setIncludeNumbers(event.currentTarget.checked)}
+                        />
+                        <span>include numbers in the adaptive alphabet</span>
+                      </label>
+                      <label class="field__checkbox">
+                        <input
+                          type="checkbox"
+                          checked={includePunctuation()}
+                          onChange={(event) => setIncludePunctuation(event.currentTarget.checked)}
+                        />
+                        <span>include punctuation in the adaptive alphabet</span>
+                      </label>
+                      <p class="field__hint">
+                        drill content (pseudo-words) honours these toggles; curated sources (quotes
+                        / codes / mine) always pass through with their natural punctuation and
+                        digits.
+                      </p>
+                    </div>
+                  </fieldset>
+                }
+              >
+                <fieldset class="subsection" aria-labelledby="sub-zh">
+                  <h3 id="sub-zh" class="label">
+                    中文练习选项
+                  </h3>
+                  <div class="field-group">
+                    <label class="field__checkbox">
+                      <input
+                        type="checkbox"
+                        checked={zhShowPinyin()}
+                        onChange={(event) => setZhShowPinyin(event.currentTarget.checked)}
+                      />
+                      <span>{s().zhShowPinyin}</span>
+                    </label>
+                    <p class="field__hint">{s().zhShowPinyinHelp}</p>
+
+                    <label class="field__checkbox">
+                      <input
+                        type="checkbox"
+                        checked={zhIncludePunctuation()}
+                        onChange={(event) => setZhIncludePunctuation(event.currentTarget.checked)}
+                      />
+                      <span>{s().zhPunctuation}</span>
+                    </label>
+                    <p class="field__hint">{s().zhPunctuationHelp}</p>
+
+                    <label class="field__checkbox">
+                      <input
+                        type="checkbox"
+                        checked={zhLenientPunctuation()}
+                        onChange={(event) => setZhLenientPunctuation(event.currentTarget.checked)}
+                      />
+                      <span>{s().zhLenientPunctuation}</span>
+                    </label>
+                    <p class="field__hint">{s().zhLenientPunctuationHelp}</p>
+                  </div>
+                </fieldset>
+              </Show>
             </section>
           </Show>
 

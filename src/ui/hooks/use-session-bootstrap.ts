@@ -53,7 +53,8 @@ export interface SessionBootstrapOptions {
   /** Keystroke handlers wired through `attachInputHandler`. */
   input: InputHandlerCallbacks;
   /** Gates passed to `attachInputHandler`. */
-  enabled: Required<Pick<InputHandlerOptions, "isEnabled" | "shouldConfirm">>;
+  enabled: Required<Pick<InputHandlerOptions, "isEnabled" | "shouldConfirm">> &
+    Pick<InputHandlerOptions, "isImeMode">;
 }
 
 /**

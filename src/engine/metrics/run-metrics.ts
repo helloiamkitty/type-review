@@ -34,6 +34,8 @@ export interface RunMetricsInput {
   statuses: readonly CharStatus[];
   /** Run duration in milliseconds, typically `TextInput.elapsedMs`. */
   durationMs: number;
+  /** Characters per word unit. Defaults to 5 (English WPM); use 1 for Chinese (字/分). */
+  charsPerWord?: number;
 }
 
 interface BaseCounts {
@@ -65,8 +67,11 @@ function countBase(input: RunMetricsInput): BaseCounts {
  * Computes consistency from the per-second binning. Exported separately for
  * tests and any future visualisation that wants just the consistency number.
  */
-export function computeConsistency(steps: readonly Step[]): number {
-  const perSecondRaw = binBySecond(steps).map((bin) => bin.rawWpm);
+export function computeConsistency(
+  steps: readonly Step[],
+  charsPerWord: number = CHARS_PER_WORD,
+): number {
+  const perSecondRaw = binBySecond(steps, charsPerWord).map((bin) => bin.rawWpm);
   const m = mean(perSecondRaw);
   if (perSecondRaw.length === 0 || m <= 0) {
     return 0;
@@ -81,8 +86,11 @@ export function computeConsistency(steps: readonly Step[]): number {
  * rather than net so the value is a pure variance metric on speed; net
  * would conflate accuracy effects into the spread.
  */
-export function computeWpmStdDev(steps: readonly Step[]): number {
-  const perSecond = binBySecond(steps).map((bin) => bin.rawWpm);
+export function computeWpmStdDev(
+  steps: readonly Step[],
+  charsPerWord: number = CHARS_PER_WORD,
+): number {
+  const perSecond = binBySecond(steps, charsPerWord).map((bin) => bin.rawWpm);
   if (perSecond.length < 2) return 0;
   return Math.round(stdDev(perSecond) * 10) / 10;
 }
@@ -94,9 +102,10 @@ function buildMetrics(
   wpmStdDev: number,
   wpmSeries: number[],
 ): RunMetrics {
+  const cpw = input.charsPerWord ?? CHARS_PER_WORD;
   const minutes = input.durationMs / MS_PER_MINUTE;
-  const netWpm = minutes > 0 ? roundTo2(counts.correctChars / CHARS_PER_WORD / minutes) : 0;
-  const rawWpm = minutes > 0 ? roundTo2(input.steps.length / CHARS_PER_WORD / minutes) : 0;
+  const netWpm = minutes > 0 ? roundTo2(counts.correctChars / cpw / minutes) : 0;
+  const rawWpm = minutes > 0 ? roundTo2(input.steps.length / cpw / minutes) : 0;
   const accuracy =
     input.steps.length > 0 ? roundTo2((counts.correctSteps / input.steps.length) * 100) : 100;
   return {
@@ -131,12 +140,13 @@ export function computeLiveMetrics(input: RunMetricsInput): RunMetrics {
  * in accuracy rather than silently erased.
  */
 export function computeRunMetrics(input: RunMetricsInput): RunMetrics {
-  const wpmSeries = binBySecond(input.steps).map((bin) => bin.rawWpm);
+  const cpw = input.charsPerWord ?? CHARS_PER_WORD;
+  const wpmSeries = binBySecond(input.steps, cpw).map((bin) => bin.rawWpm);
   return buildMetrics(
     input,
     countBase(input),
-    computeConsistency(input.steps),
-    computeWpmStdDev(input.steps),
+    computeConsistency(input.steps, cpw),
+    computeWpmStdDev(input.steps, cpw),
     wpmSeries,
   );
 }

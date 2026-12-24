@@ -34,6 +34,7 @@ export const ALLOWED_PROFILE_KEYS: ReadonlySet<string> = new Set([
 export const ALLOWED_RESULT_KEYS: ReadonlySet<string> = new Set([
   "index",
   "mode",
+  "lang",
   "timestamp",
   "passageId",
   "text",

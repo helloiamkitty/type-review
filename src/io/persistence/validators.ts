@@ -47,6 +47,11 @@ const ALLOWED_SETTINGS_KEYS: ReadonlySet<string> = new Set([
   "adaptive",
   "includeNumbers",
   "includePunctuation",
+  "language",
+  "zhWordCount",
+  "zhIncludePunctuation",
+  "zhLenientPunctuation",
+  "zhShowPinyin",
 ]);
 
 /**
@@ -127,6 +132,21 @@ export function validateSettings(raw: unknown): ProfileSettings | null {
   ) {
     return null;
   }
+  if (raw.language !== undefined && raw.language !== "en" && raw.language !== "zh") {
+    return null;
+  }
+  if (raw.zhWordCount !== undefined && !inBound(raw.zhWordCount, SETTINGS_BOUNDS.zhWordCount)) {
+    return null;
+  }
+  if (raw.zhIncludePunctuation !== undefined && typeof raw.zhIncludePunctuation !== "boolean") {
+    return null;
+  }
+  if (raw.zhLenientPunctuation !== undefined && typeof raw.zhLenientPunctuation !== "boolean") {
+    return null;
+  }
+  if (raw.zhShowPinyin !== undefined && typeof raw.zhShowPinyin !== "boolean") {
+    return null;
+  }
   if (
     !inBound(raw.targetWpm, SETTINGS_BOUNDS.targetWpm) ||
     !inBound(raw.wordCount, SETTINGS_BOUNDS.wordCount) ||
@@ -146,6 +166,11 @@ export function validateSettings(raw: unknown): ProfileSettings | null {
     passageLength: (raw.passageLength as "any" | "short" | "medium" | "long" | undefined) ?? "any",
     includeNumbers: raw.includeNumbers ?? false,
     includePunctuation: raw.includePunctuation ?? false,
+    language: (raw.language as "en" | "zh" | undefined) ?? "en",
+    zhWordCount: (raw.zhWordCount as number | undefined) ?? 60,
+    zhIncludePunctuation: raw.zhIncludePunctuation ?? true,
+    zhLenientPunctuation: raw.zhLenientPunctuation ?? true,
+    zhShowPinyin: raw.zhShowPinyin ?? false,
     adaptive: {
       minAlphabetSize: raw.adaptive.minAlphabetSize,
       alphabetExpansion: raw.adaptive.alphabetExpansion,

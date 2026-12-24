@@ -5,11 +5,16 @@ import type { TypingSnapshot } from "../typing";
 
 export type Mode = "adaptive" | "benchmark";
 
+/** Active practice language — `"en"` (Latin/English) or `"zh"` (Chinese). */
+export type Language = "en" | "zh";
+
 /** A completed run — the persisted source of truth; per-key stats are derived from these. */
 export interface RunResult {
   /** Monotonic index within the profile's history. */
   index: number;
   mode: Mode;
+  /** Practice language for this run. Optional for backward compatibility (defaults to `"en"`). */
+  lang?: Language;
   /** Epoch milliseconds when the run completed. */
   timestamp: number;
   passageId: string;
@@ -69,6 +74,16 @@ export interface ProfileSettings {
    * those punctuation marks; pseudo-words can interleave them too.
    */
   includePunctuation: boolean;
+  /** Active practice language (`"en"` or `"zh"`). Default `"en"`. */
+  language?: Language;
+  /** Target character count per run in Chinese mode (30 / 60 / 100 / 200). Default 60. */
+  zhWordCount?: number;
+  /** Whether Chinese passages retain punctuation marks. Default `true`. */
+  zhIncludePunctuation?: boolean;
+  /** Whether half-width ASCII punctuation matches full-width Chinese punctuation. Default `true`. */
+  zhLenientPunctuation?: boolean;
+  /** Whether to render pinyin ruby annotations above Chinese characters. Default `false`. */
+  zhShowPinyin?: boolean;
 }
 
 export interface Profile {
@@ -79,6 +94,8 @@ export interface Profile {
 
 export interface SessionSnapshot {
   mode: Mode;
+  /** Language of the active run (`"en"` or `"zh"`). */
+  lang: Language;
   typing: TypingSnapshot;
   /** Metrics computed from the run so far. */
   liveMetrics: RunMetrics;
@@ -128,6 +145,8 @@ export interface SessionDeps {
        * enough entry or falling back to a generator.
        */
       testMode: TestMode;
+      /** Active practice language (`"en"` or `"zh"`). */
+      language?: Language;
     },
   ) => Passage;
   /** Wall clock in epoch milliseconds. Defaults to Date.now. */
