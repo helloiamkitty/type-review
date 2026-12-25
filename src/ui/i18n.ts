@@ -262,3 +262,20 @@ const ZH: UiStrings = {
 export function uiStrings(lang: Language): UiStrings {
   return lang === "zh" ? ZH : EN;
 }
+
+const SOUND_PACK_ZH: Readonly<Record<string, string>> = {
+  off: "静音",
+  mechvibe: "机械轴",
+  typewriter: "打字机",
+  soft: "轻柔",
+  thock: "闷响",
+  clicky: "清脆",
+  laptop: "轻薄本",
+};
+
+export function soundPackLabel(name: string, fallback: string, lang: Language): string {
+  if (lang === "zh") {
+    return SOUND_PACK_ZH[name] ?? fallback;
+  }
+  return fallback;
+}

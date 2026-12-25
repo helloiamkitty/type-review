@@ -2088,7 +2088,7 @@ kbd {
   align-items: center;
   vertical-align: bottom;
   min-width: 1.35em;
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-6);
 }
 
 .char__pinyin {
@@ -2179,4 +2179,99 @@ kbd {
   font-family: var(--font-mono);
   font-size: var(--fs-12);
   color: var(--color-error, var(--color-accent));
+}
+
+/* Inline expected-character correction directly beneath a mistyped character:
+   main slot shows the actual mistyped char in red; bottom tag shows the
+   expected correct char in green, hydraulically evicted downward ("鸠占鹊巢"). */
+.typing-area {
+  line-height: 2.25;
+}
+
+/* When an expected space/tab is replaced by a visible mistyped char, hide the
+   whitespace marker dot and faint red space box so neither collides with the
+   red typed glyph or the green expected-space badge below. */
+.char--space.char--has-mistake::before,
+.char--tab.char--has-mistake::before {
+  content: none;
+}
+
+.char--space.char--has-mistake {
+  background: transparent;
+}
+
+/* The intruder (red mistyped glyph) presses down into the slot. */
+.char--has-mistake > span:not(.char__pinyin):not(.char__composing):not(.char__expected-hint) {
+  display: inline-block;
+  transform-origin: center bottom;
+  animation: cuckoo-press 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.char__expected-hint {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 1px);
+  transform: translateX(-50%);
+  transform-origin: center top;
+  padding: 0 1px;
+  border-radius: var(--r-1);
+  background: var(--color-ok-faint);
+  color: var(--color-ok);
+  font-size: 0.6em;
+  line-height: 1.15;
+  letter-spacing: 0;
+  white-space: pre;
+  pointer-events: none;
+  user-select: none;
+  z-index: 2;
+  animation: hydraulic-evict 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.typing-area--zh .char__expected-hint {
+  top: calc(100% - 2px);
+  padding: 0 2px;
+  font-size: 0.58em;
+}
+
+.char--with-pinyin .char__expected-hint {
+  top: calc(100% + 2px);
+  margin-top: 0;
+}
+
+@keyframes cuckoo-press {
+  0% {
+    transform: translateY(-14%) scaleY(1.14);
+  }
+  50% {
+    transform: translateY(4%) scaleX(1.06) scaleY(0.91);
+  }
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+}
+
+@keyframes hydraulic-evict {
+  0% {
+    opacity: 0.2;
+    transform: translate(-50%, -95%) scaleX(1.24) scaleY(0.42);
+  }
+  45% {
+    opacity: 1;
+    transform: translate(-50%, 16%) scaleX(0.92) scaleY(1.14);
+  }
+  74% {
+    opacity: 1;
+    transform: translate(-50%, -4%) scaleX(1.03) scaleY(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1, 1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .char--has-mistake > span:not(.char__pinyin):not(.char__composing):not(.char__expected-hint),
+  .char__expected-hint {
+    animation: none;
+  }
 }

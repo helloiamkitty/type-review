@@ -29,6 +29,11 @@ export type Feedback = "running" | "completed";
 export interface TypingSnapshot {
   expected: string;
   statuses: readonly CharStatus[];
+  /**
+   * The actual character typed at each incorrect position (null when untyped or correct).
+   * Used to show what mistake was committed right beneath the expected character.
+   */
+  typedChars?: readonly (string | null)[];
   /** Cursor position — the next character to be typed. Equals `expected.length` when completed. */
   pos: number;
   completed: boolean;

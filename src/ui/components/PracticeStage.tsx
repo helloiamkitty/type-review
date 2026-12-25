@@ -4,7 +4,7 @@ import type { Language, SessionSnapshot } from "../../engine/session";
 import type { ChannelName } from "../../io";
 import { EN_CHANNELS, KEY_SOUND_PACKS, ZH_CHANNELS } from "../../io";
 import { createKeyboardToggle } from "../hooks/use-keyboard-toggle";
-import { uiStrings } from "../i18n";
+import { soundPackLabel, uiStrings } from "../i18n";
 import { TypingArea } from "../TypingArea";
 import { InlineSegRadio } from "./InlineSegRadio";
 import type { KeyboardLayoutName } from "./keyboard-layouts";
@@ -23,7 +23,11 @@ function isTouchOnly(): boolean {
   return window.matchMedia("(pointer: coarse) and (hover: none)").matches;
 }
 
-const SOUND_OPTIONS = KEY_SOUND_PACKS.map((p) => ({ value: p.name, label: p.label }));
+const SOUND_OPTIONS_EN = KEY_SOUND_PACKS.map((p) => ({ value: p.name, label: p.label }));
+const SOUND_OPTIONS_ZH = KEY_SOUND_PACKS.map((p) => ({
+  value: p.name,
+  label: soundPackLabel(p.name, p.label, "zh"),
+}));
 const EN_SOURCE_OPTIONS: ReadonlyArray<{ value: ChannelName; label: string }> = EN_CHANNELS.map(
   (c) => ({
     value: c.name,
@@ -36,8 +40,12 @@ const ZH_SOURCE_OPTIONS: ReadonlyArray<{ value: ChannelName; label: string }> = 
     label: c.labelZh,
   }),
 );
-const LANG_OPTIONS: ReadonlyArray<{ value: Language; label: string }> = [
+const LANG_OPTIONS_EN: ReadonlyArray<{ value: Language; label: string }> = [
   { value: "en", label: "EN" },
+  { value: "zh", label: "中文" },
+];
+const LANG_OPTIONS_ZH: ReadonlyArray<{ value: Language; label: string }> = [
+  { value: "en", label: "英文" },
   { value: "zh", label: "中文" },
 ];
 
@@ -143,7 +151,9 @@ export function PracticeStage(props: PracticeStageProps): JSX.Element {
     <main
       class="stage"
       onClick={() => {
-        props.onStageTap();
+        if (touchOnly || isZh()) {
+          props.onStageTap();
+        }
         focusImeInput();
       }}
     >
@@ -230,7 +240,7 @@ export function PracticeStage(props: PracticeStageProps): JSX.Element {
       <Show when={props.snap.remainingSec !== null}>
         <output class="countdown" aria-label="time remaining">
           <span class="countdown__value">{Math.ceil(props.snap.remainingSec ?? 0)}</span>
-          <span class="countdown__unit">s</span>
+          <span class="countdown__unit">{isZh() ? "秒" : "s"}</span>
         </output>
       </Show>
 
@@ -255,7 +265,7 @@ export function PracticeStage(props: PracticeStageProps): JSX.Element {
         <div class="practice-hints__row">
           <InlineSegRadio
             label={s().langLabel}
-            options={LANG_OPTIONS}
+            options={props.language === "zh" ? LANG_OPTIONS_ZH : LANG_OPTIONS_EN}
             value={props.language}
             onChange={props.onLanguageChange}
           />
@@ -279,7 +289,7 @@ export function PracticeStage(props: PracticeStageProps): JSX.Element {
           </Show>
           <InlineSegRadio
             label={s().soundLabel}
-            options={SOUND_OPTIONS}
+            options={props.language === "zh" ? SOUND_OPTIONS_ZH : SOUND_OPTIONS_EN}
             value={props.keySoundPack}
             onChange={props.onKeySoundPackChange}
           />

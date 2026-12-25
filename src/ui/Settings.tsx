@@ -6,7 +6,7 @@ import { KEY_SOUND_PACKS } from "../io";
 import type { KeyboardLayoutName } from "./components/keyboard-layouts";
 import type { KeyMap } from "./components/keymaps";
 import { RadioGroup } from "./components/RadioGroup";
-import { uiStrings } from "./i18n";
+import { soundPackLabel, uiStrings } from "./i18n";
 import type { Theme } from "./theme";
 
 const WORD_COUNTS = [10, 25, 30, 50] as const;
@@ -56,7 +56,17 @@ const KEYMAP_OPTIONS = [
   { value: "colemak" as KeyMap, label: "colemak" },
   { value: "dvorak" as KeyMap, label: "dvorak" },
 ];
+const THEME_OPTIONS_ZH = [
+  { value: "dark" as Theme, label: "深色" },
+  { value: "light" as Theme, label: "浅色" },
+  { value: "sepia" as Theme, label: "护眼" },
+  { value: "high-contrast" as Theme, label: "高对比" },
+];
 const SOUND_PACK_OPTIONS = KEY_SOUND_PACKS.map((p) => ({ value: p.name, label: p.label }));
+const SOUND_PACK_OPTIONS_ZH = KEY_SOUND_PACKS.map((p) => ({
+  value: p.name,
+  label: soundPackLabel(p.name, p.label, "zh"),
+}));
 
 type SettingsTab = "practice" | "appearance" | "sound" | "data";
 const TAB_LABELS: ReadonlyArray<{ value: SettingsTab; label: string }> = [
@@ -593,12 +603,12 @@ export function Settings(props: SettingsProps): JSX.Element {
             <section aria-label="appearance">
               <div class="field">
                 <span id="lbl-theme" class="field__label">
-                  theme
+                  {isZh() ? "主题" : "theme"}
                 </span>
                 <RadioGroup
                   name="theme"
                   labelledBy="lbl-theme"
-                  options={THEME_OPTIONS}
+                  options={isZh() ? THEME_OPTIONS_ZH : THEME_OPTIONS}
                   value={props.theme}
                   onChange={props.onThemeChange}
                   orientation="row"
@@ -607,7 +617,7 @@ export function Settings(props: SettingsProps): JSX.Element {
 
               <div class="field">
                 <span id="lbl-layout" class="field__label">
-                  keyboard layout
+                  {isZh() ? "键盘布局" : "keyboard layout"}
                 </span>
                 <RadioGroup
                   name="layout"
@@ -621,7 +631,7 @@ export function Settings(props: SettingsProps): JSX.Element {
 
               <div class="field">
                 <span id="lbl-keymap" class="field__label">
-                  keymap
+                  {isZh() ? "键位映射" : "keymap"}
                 </span>
                 <RadioGroup
                   name="keymap"
@@ -631,7 +641,9 @@ export function Settings(props: SettingsProps): JSX.Element {
                   onChange={props.onKeymapChange}
                   orientation="row"
                 />
-                <p class="field__hint">match your OS keyboard. visual only.</p>
+                <p class="field__hint">
+                  {isZh() ? "仅影响屏幕键盘视觉展示，需与系统键位一致。" : "match your OS keyboard. visual only."}
+                </p>
               </div>
 
               <div class="field">
@@ -641,7 +653,11 @@ export function Settings(props: SettingsProps): JSX.Element {
                     checked={props.showWhitespace}
                     onChange={(event) => props.onShowWhitespaceChange(event.currentTarget.checked)}
                   />
-                  <span>show whitespace markers (space · tab → newline ↵)</span>
+                  <span>
+                    {isZh()
+                      ? "显示空白符标记（空格 · 制表符 → 换行 ↵）"
+                      : "show whitespace markers (space · tab → newline ↵)"}
+                  </span>
                 </label>
               </div>
             </section>
@@ -651,12 +667,12 @@ export function Settings(props: SettingsProps): JSX.Element {
             <section aria-label="sound">
               <div class="field">
                 <span id="lbl-sound-pack" class="field__label">
-                  pack
+                  {isZh() ? "音效包" : "pack"}
                 </span>
                 <RadioGroup
                   name="sound-pack"
                   labelledBy="lbl-sound-pack"
-                  options={SOUND_PACK_OPTIONS}
+                  options={isZh() ? SOUND_PACK_OPTIONS_ZH : SOUND_PACK_OPTIONS}
                   value={props.keySoundPack}
                   onChange={props.onKeySoundPackChange}
                   orientation="row"
@@ -665,7 +681,7 @@ export function Settings(props: SettingsProps): JSX.Element {
 
               <div class="field">
                 <label class="field__label" for="sound-volume">
-                  volume
+                  {isZh() ? "音量" : "volume"}
                 </label>
                 <input
                   id="sound-volume"
@@ -687,15 +703,16 @@ export function Settings(props: SettingsProps): JSX.Element {
           <Show when={activeTab() === "data"}>
             <section aria-label="data">
               <p class="field__hint">
-                everything is local. export to back up, import to restore on a new browser, reset to
-                start fresh.
+                {isZh()
+                  ? "所有练习数据均保存在本地浏览器。可导出备份、导入恢复或重置清空。"
+                  : "everything is local. export to back up, import to restore on a new browser, reset to start fresh."}
               </p>
               <div class="actions">
                 <button type="button" class="btn" onClick={() => props.onExport()}>
-                  export
+                  {isZh() ? "导出" : "export"}
                 </button>
                 <label class="btn" for="settings-import-file">
-                  import
+                  {isZh() ? "导入" : "import"}
                 </label>
                 <input
                   id="settings-import-file"
@@ -705,7 +722,7 @@ export function Settings(props: SettingsProps): JSX.Element {
                   onChange={onImportChange}
                 />
                 <button type="button" class="btn" onClick={askReset}>
-                  reset
+                  {isZh() ? "重置" : "reset"}
                 </button>
               </div>
             </section>

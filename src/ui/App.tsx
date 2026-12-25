@@ -470,6 +470,7 @@ export function App(props: AppProps = {}): JSX.Element {
           />
 
           <Footer
+            lang={uiLang()}
             activeAbout={is("about")}
             activeCopyright={is("copyright")}
             onAbout={() => router.navigate("about")}

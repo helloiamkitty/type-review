@@ -1,4 +1,5 @@
 import type { JSX } from "solid-js";
+import type { Language } from "../../engine/session";
 
 /**
  * Canonical URLs referenced by the footer (and elsewhere — Credits,
@@ -10,6 +11,7 @@ const AUTHOR_NAME = "xiaolai";
 const AUTHOR_HOMEPAGE = "https://lixiaolai.com";
 
 export interface FooterProps {
+  lang?: Language;
   activeAbout: boolean;
   activeCopyright: boolean;
   onAbout: () => void;
@@ -24,6 +26,7 @@ export interface FooterProps {
  * full info tree.
  */
 export function Footer(props: FooterProps): JSX.Element {
+  const isZh = () => props.lang === "zh";
   return (
     <nav class="footer" aria-label="meta navigation">
       <button
@@ -33,7 +36,7 @@ export function Footer(props: FooterProps): JSX.Element {
         aria-current={props.activeAbout ? "page" : undefined}
         onClick={() => props.onAbout()}
       >
-        about
+        {isZh() ? "关于" : "about"}
       </button>
       <button
         type="button"
@@ -42,7 +45,7 @@ export function Footer(props: FooterProps): JSX.Element {
         aria-current={props.activeCopyright ? "page" : undefined}
         onClick={() => props.onCopyright()}
       >
-        copyright
+        {isZh() ? "版权" : "copyright"}
       </button>
       <a
         class="footer__link footer__link--author"

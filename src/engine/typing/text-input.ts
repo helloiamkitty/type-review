@@ -82,6 +82,7 @@ export class TextInput {
   private readonly noBackspace: boolean;
   private readonly lenientPunctuation: boolean;
   private readonly _statuses: CharStatus[];
+  private readonly _typedChars: (string | null)[];
   private readonly _steps: Step[] = [];
   private _pos = 0;
   private _lastTimeStamp: number | null = null;
@@ -104,6 +105,7 @@ export class TextInput {
     this.noBackspace = options.noBackspace ?? false;
     this.lenientPunctuation = options.lenientPunctuation ?? false;
     this._statuses = new Array<CharStatus>(expected.length).fill("untyped");
+    this._typedChars = new Array<string | null>(expected.length).fill(null);
     // Sanitize emits `\n\n` between paragraphs. They're not typeable from
     // a real keyboard via our input handler (Enter is reserved for "go
     // next run"), so we auto-advance the cursor past any `\n` runs the
@@ -164,6 +166,7 @@ export class TextInput {
     return {
       expected: this.expected,
       statuses: this._statuses.slice(),
+      typedChars: this._typedChars.slice(),
       pos: this._pos,
       completed: this.completed,
     };
@@ -202,10 +205,12 @@ export class TextInput {
 
     if (typo && this.stopOnError) {
       this._statuses[this._pos] = "incorrect";
+      this._typedChars[this._pos] = typed;
       return "running";
     }
 
     this._statuses[this._pos] = typo ? "incorrect" : "correct";
+    this._typedChars[this._pos] = typo ? typed : null;
     this._pos++;
     this._skipNonTypeable();
     return this.completed ? "completed" : "running";
@@ -280,11 +285,13 @@ export class TextInput {
       this._pos--;
     }
     this._statuses[this._pos] = "untyped";
+    this._typedChars[this._pos] = null;
   }
 
   /** Restore the instance to its initial, untyped state. */
   reset(): void {
     this._statuses.fill("untyped");
+    this._typedChars.fill(null);
     this._steps.length = 0;
     this._pos = 0;
     this._lastTimeStamp = null;

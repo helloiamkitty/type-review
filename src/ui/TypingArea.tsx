@@ -6,6 +6,13 @@ import type { TypingSnapshot } from "../engine/typing";
 
 const CJK_CHAR = /^[\u3400-\u9fff]$/;
 
+function formatVisibleChar(ch: string): string {
+  if (ch === " ") return "␣";
+  if (ch === "\t") return "→";
+  if (ch === "\n") return "↵";
+  return ch;
+}
+
 export interface TypingAreaProps {
   typing: TypingSnapshot;
   /**
@@ -79,32 +86,46 @@ export function TypingArea(props: TypingAreaProps): JSX.Element {
       aria-label={isZh() ? "中文打字区" : "typing area"}
     >
       <Index each={chars()}>
-        {(char, index) => (
-          <span
-            classList={{
-              char: true,
-              "char--correct": props.typing.statuses[index] === "correct",
-              "char--incorrect": props.typing.statuses[index] === "incorrect",
-              "char--current": index === props.typing.pos,
-              "char--space": char() === " ",
-              "char--tab": char() === "\t",
-              "char--newline": char() === "\n",
-              "char--with-pinyin": withPinyin() && char() !== "\n",
-            }}
-          >
-            <Show when={withPinyin() && char() !== "\n"}>
-              <span class="char__pinyin" aria-hidden="true">
-                {CJK_CHAR.test(char()) ? (pinyins()[index] ?? "") : "\u00A0"}
+        {(char, index) => {
+          const typedMistake = () =>
+            props.typing.statuses[index] === "incorrect"
+              ? (props.typing.typedChars?.[index] ?? null)
+              : null;
+          return (
+            <span
+              classList={{
+                char: true,
+                "char--correct": props.typing.statuses[index] === "correct",
+                "char--incorrect": props.typing.statuses[index] === "incorrect",
+                "char--has-mistake": typedMistake() !== null,
+                "char--current": index === props.typing.pos,
+                "char--space": char() === " ",
+                "char--tab": char() === "\t",
+                "char--newline": char() === "\n",
+                "char--with-pinyin": withPinyin() && char() !== "\n",
+              }}
+            >
+              <Show when={withPinyin() && char() !== "\n"}>
+                <span class="char__pinyin" aria-hidden="true">
+                  {CJK_CHAR.test(char()) ? (pinyins()[index] ?? "") : "\u00A0"}
+                </span>
+              </Show>
+              <Show when={index === props.typing.pos && props.composingText}>
+                <span class="char__composing" aria-hidden="true">
+                  {props.composingText}
+                </span>
+              </Show>
+              <span class={withPinyin() ? "char__glyph" : undefined}>
+                {typedMistake() !== null ? formatVisibleChar(typedMistake() as string) : char()}
               </span>
-            </Show>
-            <Show when={index === props.typing.pos && props.composingText}>
-              <span class="char__composing" aria-hidden="true">
-                {props.composingText}
-              </span>
-            </Show>
-            <span class={withPinyin() ? "char__glyph" : undefined}>{char()}</span>
-          </span>
-        )}
+              <Show when={typedMistake() !== null}>
+                <span class="char__expected-hint" aria-hidden="true">
+                  {formatVisibleChar(char())}
+                </span>
+              </Show>
+            </span>
+          );
+        }}
       </Index>
     </section>
   );

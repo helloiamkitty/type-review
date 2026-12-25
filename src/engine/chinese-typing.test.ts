@@ -90,4 +90,22 @@ describe("Chinese typing engine", () => {
     expect(session.snapshot().lang).toBe("en");
     expect(session.snapshot().plan).not.toBeNull();
   });
+
+  it("tracks actual typed mistake characters in snapshot.typedChars and clears on backspace/reset", () => {
+    const ti = new TextInput("明月光");
+    ti.appendText("名月", 1000);
+    expect(ti.snapshot().typedChars).toEqual(["名", null, null]);
+
+    // Backspace past '月' then past '明' clears the recorded mistake
+    ti.backspace();
+    ti.backspace();
+    expect(ti.snapshot().typedChars).toEqual([null, null, null]);
+
+    // stopOnError keeps the latest mistyped char at the stuck position
+    const strict = new TextInput("the", { stopOnError: true });
+    strict.appendChar("r", 1000);
+    expect(strict.snapshot().typedChars).toEqual(["r", null, null]);
+    strict.appendChar("t", 1200);
+    expect(strict.snapshot().typedChars).toEqual([null, null, null]);
+  });
 });
